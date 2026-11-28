@@ -1,0 +1,45 @@
+{
+  "examDomains": [
+    { "id": "identity", "title": "Identités et gouvernance", "weight": "20–25 %", "w": 22.5 },
+    { "id": "storage", "title": "Stockage", "weight": "15–20 %", "w": 17.5 },
+    { "id": "compute", "title": "Calcul (compute)", "weight": "20–25 %", "w": 22.5 },
+    { "id": "network", "title": "Réseau virtuel", "weight": "15–20 %", "w": 17.5 },
+    { "id": "monitor", "title": "Supervision et maintenance", "weight": "10–15 %", "w": 12.5 }
+  ],
+  "modules": [
+    "00-net-fundamentals.json",
+    "01-ms-foundations.json",
+    "02-identity-governance.json",
+    "03-storage.json",
+    "04-compute.json",
+    "05-network-a.json",
+    "06-network-b-monitor.json"
+  ],
+  "days": [
+    { "day": 1,  "theme": "Réseau 1 : parler binaire", "lessons": ["net-01", "net-02"] },
+    { "day": 2,  "theme": "Réseau 2 : découper et router", "lessons": ["net-03", "net-04"] },
+    { "day": 3,  "theme": "Réseau 3 + l’univers Microsoft", "lessons": ["net-05", "idf-01"] },
+    { "day": 4,  "theme": "Du datacenter Windows au cloud Azure", "lessons": ["idf-02", "cld-01", "cld-02"] },
+    { "day": 5,  "theme": "Identités Entra : utilisateurs et groupes", "lessons": ["id-01", "id-02"] },
+    { "day": 6,  "theme": "Qui a le droit de faire quoi : RBAC", "lessons": ["id-03"] },
+    { "day": 7,  "theme": "Gouvernance : Policy, verrous, tags", "lessons": ["id-04", "id-05"] },
+    { "day": 8,  "theme": "Coûts + révision mixte Identité", "lessons": ["id-06"], "review": "identity" },
+    { "day": 9,  "theme": "Stockage 1 : comptes et accès", "lessons": ["st-01", "st-02"] },
+    { "day": 10, "theme": "Stockage 2 : Blob et Files", "lessons": ["st-03", "st-04"] },
+    { "day": 11, "theme": "Stockage 3 : outils + révision", "lessons": ["st-05"], "review": "storage" },
+    { "day": 12, "theme": "Infrastructure as Code : ARM et Bicep", "lessons": ["cp-01"] },
+    { "day": 13, "theme": "Machines virtuelles et disponibilité", "lessons": ["cp-02", "cp-03"] },
+    { "day": 14, "theme": "Exploiter ses VM", "lessons": ["cp-04"], "review": "mixed" },
+    { "day": 15, "theme": "Conteneurs", "lessons": ["cp-05"] },
+    { "day": 16, "theme": "App Service + révision Compute", "lessons": ["cp-06"], "review": "compute" },
+    { "day": 17, "theme": "VNet et peering", "lessons": ["vn-01", "vn-02"] },
+    { "day": 18, "theme": "Filtrer et router le trafic", "lessons": ["vn-03", "vn-04"] },
+    { "day": 19, "theme": "DNS et endpoints privés", "lessons": ["vn-05", "vn-06"] },
+    { "day": 20, "theme": "Accès sécurisé et hybride", "lessons": ["vn-07"], "review": "mixed" },
+    { "day": 21, "theme": "Équilibrage de charge et dépannage", "lessons": ["vn-08", "vn-09"], "review": "network" },
+    { "day": 22, "theme": "Azure Monitor", "lessons": ["mo-01"] },
+    { "day": 23, "theme": "Sauvegarde et reprise", "lessons": ["mo-02", "mo-03"], "review": "monitor" },
+    { "day": 24, "theme": "Examen blanc complet", "lessons": ["exam-01"], "mock": true },
+    { "day": 25, "theme": "Révision ciblée des faiblesses + veille d’examen", "lessons": [], "review": "weak" }
+  ]
+}

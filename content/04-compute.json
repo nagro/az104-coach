@@ -1,0 +1,1882 @@
+{
+  "module": "cmp",
+  "title": "Calcul (compute)",
+  "domain": "compute",
+  "lessons": [
+    {
+      "id": "cp-01",
+      "title": "ARM templates et Bicep",
+      "minutes": 30,
+      "hook": "Un template, c’est le plan d’architecte d’un immeuble : au lieu de dire à l’ouvrier « pose une fenêtre ici, puis une porte là », tu lui remets le plan complet et il construit (ou met à jour) l’immeuble pour qu’il corresponde au plan. Si tu lui redonnes le même plan, il ne reconstruit rien : c’est l’idempotence. Côté AWS, c’est CloudFormation.",
+      "objectives": [
+        "Nommer les 6 sections d’un template ARM et dire à quoi sert chacune",
+        "Lire un template (ARM ou Bicep) et repérer une erreur classique",
+        "Déployer avec az / PowerShell, avec un fichier de paramètres",
+        "Choisir entre mode Incremental et Complete sans supprimer des ressources par erreur",
+        "Exporter un déploiement ou un RG, convertir ARM ↔ Bicep, utiliser what-if"
+      ],
+      "sections": [
+        {
+          "h": "Anatomie d’un template ARM (JSON)",
+          "html": "<p>Un template <strong>ARM</strong> (Azure Resource Manager) est un fichier JSON <em>déclaratif</em> : tu décris l’état voulu, ARM décide quoi créer ou modifier. Six sections :</p><table><thead><tr><th>Section</th><th>Rôle</th></tr></thead><tbody><tr><td><code>$schema</code></td><td>URL du schéma JSON (validation dans l’éditeur). Obligatoire.</td></tr><tr><td><code>contentVersion</code></td><td>Version de TON template, ex. <code>1.0.0.0</code>. Obligatoire, libre.</td></tr><tr><td><code>parameters</code></td><td>Valeurs fournies au déploiement (nom, région, taille). Optionnel.</td></tr><tr><td><code>variables</code></td><td>Valeurs calculées, réutilisées dans le template. Optionnel.</td></tr><tr><td><code>resources</code></td><td>Les ressources à déployer. <strong>Seule section vraiment indispensable.</strong></td></tr><tr><td><code>outputs</code></td><td>Valeurs renvoyées à la fin (ex. FQDN d’une IP publique).</td></tr></tbody></table>"
+        },
+        {
+          "h": "Exemple : un Storage account",
+          "html": "<p>Template minimal (les expressions commencent par <code>[</code> et utilisent des fonctions comme <code>parameters()</code>, <code>variables()</code>, <code>resourceGroup()</code>) :</p><pre>{\n  \"$schema\": \"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#\",\n  \"contentVersion\": \"1.0.0.0\",\n  \"parameters\": {\n    \"storagePrefix\": { \"type\": \"string\", \"minLength\": 3, \"maxLength\": 11 },\n    \"sku\": { \"type\": \"string\", \"defaultValue\": \"Standard_LRS\",\n             \"allowedValues\": [\"Standard_LRS\", \"Standard_GRS\"] }\n  },\n  \"variables\": {\n    \"saName\": \"[concat(parameters('storagePrefix'), uniqueString(resourceGroup().id))]\"\n  },\n  \"resources\": [\n    {\n      \"type\": \"Microsoft.Storage/storageAccounts\",\n      \"apiVersion\": \"2023-01-01\",\n      \"name\": \"[variables('saName')]\",\n      \"location\": \"[resourceGroup().location]\",\n      \"sku\": { \"name\": \"[parameters('sku')]\" },\n      \"kind\": \"StorageV2\"\n    }\n  ],\n  \"outputs\": {\n    \"endpoint\": { \"type\": \"string\",\n      \"value\": \"[reference(variables('saName')).primaryEndpoints.blob]\" }\n  }\n}</pre><p>Chaque ressource a au minimum <code>type</code>, <code>apiVersion</code>, <code>name</code>, et souvent <code>location</code>, <code>sku</code>, <code>properties</code>. Une dépendance se déclare avec <code>dependsOn</code> (ou implicitement via <code>reference()</code>).</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : on te montre un template et on demande ce qui ne va pas. Cherche : <code>apiVersion</code> manquant, <code>type</code> mal écrit (<code>Microsoft.Storage/storageAccount</code> sans s), expression sans crochets (<code>parameters('x')</code> au lieu de <code>[parameters('x')]</code>), paramètre référencé mais non déclaré, <code>dependsOn</code> vers une ressource absente, <code>name</code> de storage account avec majuscules ou trop long (3-24 caractères minuscules/chiffres)."
+        },
+        {
+          "h": "Schéma : du fichier au déploiement",
+          "svg": "<svg viewBox='0 0 680 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Template et paramètres envoyés à Azure Resource Manager qui crée les ressources'><rect class='box2 cp' x='20' y='30' width='170' height='70' rx='8'/><text class='t tb tc' x='105' y='58'>template.json / .bicep</text><text class='ts tc' x='105' y='80'>QUOI (ressources)</text><rect class='box2' x='20' y='140' width='170' height='70' rx='8'/><text class='t tb tc' x='105' y='168'>parameters.json</text><text class='ts tc' x='105' y='190'>VALEURS (dev / prod)</text><rect class='box cp' x='270' y='85' width='150' height='90' rx='8'/><text class='t tb tc' x='345' y='120'>Azure Resource</text><text class='t tb tc' x='345' y='140'>Manager (ARM)</text><text class='ts tc' x='345' y='160'>valide, ordonne</text><line class='arrow' x1='190' y1='65' x2='268' y2='115' marker-end='url(#arr)'/><line class='arrow' x1='190' y1='175' x2='268' y2='145' marker-end='url(#arr)'/><rect class='box ok' x='500' y='30' width='150' height='44' rx='8'/><text class='t tc' x='575' y='57'>Storage account</text><rect class='box ok' x='500' y='108' width='150' height='44' rx='8'/><text class='t tc' x='575' y='135'>VNet</text><rect class='box ok' x='500' y='186' width='150' height='44' rx='8'/><text class='t tc' x='575' y='213'>VM</text><line class='arrow' x1='420' y1='115' x2='498' y2='52' marker-end='url(#arr)'/><line class='arrow' x1='420' y1='130' x2='498' y2='130' marker-end='url(#arr)'/><line class='arrow' x1='420' y1='145' x2='498' y2='208' marker-end='url(#arr)'/><text class='ts tc' x='345' y='240'>az deployment group create</text></svg>",
+          "caption": "Le template dit quoi, le fichier de paramètres dit avec quelles valeurs ; ARM crée les ressources en parallèle quand il n’y a pas de dépendance."
+        },
+        {
+          "h": "Fichier de paramètres et Bicep",
+          "html": "<p>Le <strong>fichier de paramètres</strong> sépare les valeurs de l’environnement du template (un template, plusieurs fichiers : dev, prod) :</p><pre>{\n  \"$schema\": \"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#\",\n  \"contentVersion\": \"1.0.0.0\",\n  \"parameters\": { \"storagePrefix\": { \"value\": \"coachdev\" } }\n}</pre><p><strong>Bicep</strong> est un langage plus lisible qui se compile en ARM JSON : même moteur, mêmes ressources, mêmes modes. Pas de virgules ni de crochets, références directes entre ressources, dépendances implicites. Le même Storage account :</p><pre>param storagePrefix string\n@allowed(['Standard_LRS','Standard_GRS'])\nparam sku string = 'Standard_LRS'\n\nvar saName = '${storagePrefix}${uniqueString(resourceGroup().id)}'\n\nresource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {\n  name: saName\n  location: resourceGroup().location\n  sku: { name: sku }\n  kind: 'StorageV2'\n}\n\noutput endpoint string = sa.properties.primaryEndpoints.blob</pre>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : ARM JSON ≈ CloudFormation JSON, Bicep ≈ le YAML CloudFormation en plus agréable. Pas de « stack » : un déploiement Azure est une opération sur un RG, l’historique est visible dans le RG, menu Deployments. Un RG ≈ le périmètre d’une stack, mais il existe sans template."
+        },
+        {
+          "h": "Déployer, modes et what-if",
+          "html": "<p>Un déploiement cible un <strong>scope</strong> : resource group (le plus courant), abonnement, management group ou tenant.</p><pre>az deployment group create -g rg-lab --template-file main.bicep --parameters storagePrefix=coachdev\naz deployment group create -g rg-lab --template-file main.json --parameters @main.parameters.json\naz deployment group what-if -g rg-lab --template-file main.bicep --parameters storagePrefix=coachdev\n\nNew-AzResourceGroupDeployment -ResourceGroupName rg-lab -TemplateFile main.bicep -storagePrefix coachdev</pre><table><thead><tr><th>Mode</th><th>Comportement</th></tr></thead><tbody><tr><td><strong>Incremental</strong> (défaut)</td><td>Ajoute/met à jour les ressources du template. Ce qui est dans le RG mais pas dans le template est <strong>laissé intact</strong>.</td></tr><tr><td><strong>Complete</strong></td><td>Le RG doit ressembler au template : les ressources absentes du template sont <strong>supprimées</strong>.</td></tr></tbody></table><p><strong>What-if</strong> simule le déploiement et affiche Create / Modify / Delete / NoChange sans rien changer. Avec Complete, c’est ta ceinture de sécurité.</p>"
+        },
+        {
+          "h": "Schéma : Incremental vs Complete",
+          "caption": "Même template (A et B), même RG (A, B, C) : seul le mode décide du sort de C.",
+          "svg": "<svg viewBox='0 0 680 240' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Un RG contient A B C ; le template décrit A et B ; en Incremental C reste, en Complete C est supprimée'><rect class='box2' x='20' y='20' width='200' height='80' rx='8'/><text class='t tb tc' x='120' y='46'>Template</text><text class='t tc' x='120' y='76'>A + B</text><rect class='box2' x='20' y='140' width='200' height='80' rx='8'/><text class='t tb tc' x='120' y='166'>RG avant</text><text class='t tc' x='120' y='196'>A + B + C</text><rect class='box ok' x='320' y='20' width='340' height='90' rx='8'/><text class='t tb tc' x='490' y='46'>Incremental (défaut)</text><text class='t tc' x='490' y='76'>RG après : A + B + C</text><text class='ts tc' x='490' y='98'>C est laissée intacte</text><rect class='box ko' x='320' y='130' width='340' height='90' rx='8'/><text class='t tb tc' x='490' y='156'>Complete</text><text class='t tc' x='490' y='186'>RG après : A + B</text><text class='ts tc' x='490' y='208'>C est supprimée (vérifie avec what-if)</text><line class='arrow' x1='220' y1='60' x2='318' y2='65' marker-end='url(#arr)'/><line class='arrow' x1='220' y1='180' x2='318' y2='175' marker-end='url(#arr)'/></svg>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « le RG ne doit contenir QUE les ressources du template » → mode <strong>Complete</strong> (<code>--mode Complete</code>). « Ajouter une ressource sans toucher aux autres » → Incremental, le défaut. Un déploiement qui échoue ne fait pas de rollback par défaut (option <code>-RollbackToLastDeployment</code> en PowerShell)."
+        },
+        {
+          "h": "Exporter, convertir, modifier",
+          "html": "<ul><li><strong>Exporter un déploiement</strong> : RG → Deployments → Template (le template exact utilisé, avec paramètres). <code>az deployment group export -g rg-lab -n monDeploiement</code>.</li><li><strong>Exporter un RG</strong> : portail Export template, ou <code>az group export -g rg-lab</code>. Il génère un template de l’état <em>actuel</em> ; certaines ressources ne s’exportent pas bien, et il faut nettoyer (valeurs en dur, secrets absents).</li><li><strong>Convertir</strong> : <code>az bicep decompile --file main.json</code> (ARM → Bicep, best effort) et <code>az bicep build --file main.bicep</code> (Bicep → ARM JSON).</li><li><strong>Modifier un template existant</strong> : ajoute une ressource dans <code>resources</code> (ou un bloc <code>resource</code> en Bicep), un paramètre dans <code>parameters</code>, puis redéploie en Incremental : seules les différences s’appliquent. Les <em>template specs</em> permettent de stocker un template dans Azure et de le partager via RBAC.</li></ul>"
+        },
+        {
+          "callout": "tip",
+          "html": "Réflexe d’admin : ne déploie jamais en Complete sans <code>what-if</code> d’abord. Et pour apprendre : crée la ressource au portail, exporte le template, décompile en Bicep, lis le résultat."
+        }
+      ],
+      "awsBridge": "CloudFormation → ARM/Bicep. Template YAML/JSON ≈ ARM JSON ; Parameters/Mappings/Resources/Outputs ≈ parameters/variables/resources/outputs. Change set ≈ what-if. Stack ≈ aucun objet équivalent : le déploiement s’applique sur un RG (et le mode Complete ressemble à la suppression des ressources retirées d’une stack). Pas de rollback automatique par défaut côté Azure, contrairement à CloudFormation. Terraform fonctionne aussi sur Azure, mais l’examen ne parle que d’ARM/Bicep.",
+      "keyPoints": [
+        "ARM = JSON déclaratif ; sections : $schema, contentVersion, parameters, variables, resources, outputs (resources est la seule utile obligatoire)",
+        "Bicep se compile en ARM : même moteur, syntaxe plus concise (az bicep build / decompile)",
+        "Le fichier de paramètres sépare les valeurs d’environnement du template",
+        "Incremental (défaut) laisse les ressources non listées ; Complete les supprime",
+        "what-if montre Create/Modify/Delete avant d’appliquer ; à faire avant tout Complete",
+        "Exporter un déploiement ou un RG donne un template ; l’export de RG est à nettoyer",
+        "Déploiement possible à 4 scopes : RG, subscription, management group, tenant"
+      ],
+      "glossary": [
+        {
+          "term": "ARM template",
+          "def": "Fichier JSON déclaratif décrivant des ressources Azure à déployer."
+        },
+        {
+          "term": "Bicep",
+          "def": "Langage déclaratif concis qui se transpile en ARM JSON."
+        },
+        {
+          "term": "Idempotence",
+          "def": "Redéployer le même template donne le même état final."
+        },
+        {
+          "term": "Mode Complete",
+          "def": "Mode de déploiement qui supprime du RG les ressources absentes du template."
+        },
+        {
+          "term": "what-if",
+          "def": "Simulation d’un déploiement montrant les changements prévus."
+        },
+        {
+          "term": "Template spec",
+          "def": "Template stocké comme ressource Azure, partageable par RBAC."
+        },
+        {
+          "term": "Fichier de paramètres",
+          "def": "JSON contenant les valeurs des paramètres d’un template."
+        }
+      ],
+      "lab": {
+        "title": "Déployer, modifier et exporter un template (inspiré LAB_03)",
+        "goal": "Déployer un Storage account via Bicep, le modifier, tester what-if et Complete, exporter, convertir.",
+        "cost": "Gratuit (storage vide, quelques centimes au pire) ; supprime le RG ensuite",
+        "steps": [
+          "Portail : crée un RG rg-lab03, puis un Storage account ; à l’étape Review, clique Download a template for automation pour voir un ARM généré.",
+          "Écris main.bicep (voir l’exemple de la leçon) et déploie-le avec az deployment group create.",
+          "Ajoute un 2e storage dans le fichier, lance what-if, observe « Create », puis déploie.",
+          "Crée à la main (portail) un 3e storage dans le RG, puis what-if en --mode Complete : observe le « Delete ». Déploie en Complete.",
+          "Exporte le RG (az group export), décompile le JSON en Bicep, compare."
+        ],
+        "cli": "az group create -n rg-lab03 -l westeurope\naz deployment group create -g rg-lab03 --template-file main.bicep --parameters storagePrefix=coachdev\naz deployment group what-if -g rg-lab03 --template-file main.bicep --parameters storagePrefix=coachdev --mode Complete\naz bicep build --file main.bicep\naz group export -g rg-lab03 > export.json\naz bicep decompile --file export.json\n# PowerShell\nNew-AzResourceGroupDeployment -ResourceGroupName rg-lab03 -TemplateFile main.bicep -storagePrefix coachdev",
+        "cleanup": "az group delete -n rg-lab03 --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_03b-Manage_Azure_Resources_by_Using_ARM_Templates.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Structure et syntaxe des modèles ARM",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/templates/syntax"
+        },
+        {
+          "t": "Microsoft Learn — Présentation de Bicep",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/bicep/overview"
+        },
+        {
+          "t": "Microsoft Learn — Modes de déploiement",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/templates/deployment-modes"
+        },
+        {
+          "t": "Microsoft Learn — Opération what-if",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/templates/deploy-what-if"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Les 6 sections d’un template ARM ?",
+          "a": "$schema, contentVersion, parameters, variables, resources, outputs."
+        },
+        {
+          "q": "Seule section réellement indispensable (hors $schema/contentVersion) ?",
+          "a": "resources."
+        },
+        {
+          "q": "Mode de déploiement par défaut ?",
+          "a": "Incremental."
+        },
+        {
+          "q": "Que fait le mode Complete ?",
+          "a": "Supprime du RG les ressources absentes du template."
+        },
+        {
+          "q": "Commande pour simuler un déploiement ?",
+          "a": "az deployment group what-if (PowerShell : -WhatIf)."
+        },
+        {
+          "q": "Bicep → ARM JSON ?",
+          "a": "az bicep build --file main.bicep"
+        },
+        {
+          "q": "ARM JSON → Bicep ?",
+          "a": "az bicep decompile --file main.json (best effort)."
+        },
+        {
+          "q": "Cmdlet PowerShell de déploiement sur un RG ?",
+          "a": "New-AzResourceGroupDeployment."
+        },
+        {
+          "q": "À quoi sert le fichier de paramètres ?",
+          "a": "Fournir les valeurs par environnement sans modifier le template."
+        },
+        {
+          "q": "Où voir le template d’un déploiement passé ?",
+          "a": "RG → Deployments → le déploiement → Template."
+        },
+        {
+          "q": "Équivalent AWS du what-if ?",
+          "a": "Les change sets CloudFormation."
+        },
+        {
+          "q": "Qu’est-ce qu’un template spec ?",
+          "a": "Un template stocké dans Azure, partageable par RBAC."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-01-q1",
+          "type": "single",
+          "q": "Ton RG contient 5 ressources. Tu déploies un template qui n’en décrit qu’une, sans préciser le mode. Que se passe-t-il pour les 4 autres ?",
+          "choices": [
+            "Elles sont supprimées",
+            "Elles restent inchangées",
+            "Le déploiement échoue",
+            "Elles sont arrêtées"
+          ],
+          "answer": 1,
+          "explain": "Le mode par défaut est Incremental : les ressources non listées sont laissées intactes. Complete les aurait supprimées ; aucune erreur n’est levée ; rien n’est arrêté."
+        },
+        {
+          "id": "cp-01-q2",
+          "type": "single",
+          "q": "Your company wants the resource group to contain ONLY the resources defined in a template. What should you use?",
+          "choices": [
+            "Incremental mode",
+            "Complete mode",
+            "what-if only",
+            "A parameters file"
+          ],
+          "answer": 1,
+          "explain": "Complete supprime ce qui n’est pas dans le template. Incremental conserve les autres ; what-if ne change rien ; le fichier de paramètres ne gère pas le mode."
+        },
+        {
+          "id": "cp-01-q3",
+          "type": "single",
+          "q": "Tu veux voir quelles ressources seraient créées, modifiées ou supprimées sans rien déployer. Quelle commande ?",
+          "choices": [
+            "az deployment group validate",
+            "az deployment group what-if",
+            "az group export",
+            "az bicep build"
+          ],
+          "answer": 1,
+          "explain": "what-if simule et liste Create/Modify/Delete. validate vérifie seulement la validité du template ; export génère un template ; build compile Bicep."
+        },
+        {
+          "id": "cp-01-q4",
+          "type": "single",
+          "q": "Dans ce template ARM, quelle est l’erreur ?\n\"name\": \"parameters('vmName')\"",
+          "choices": [
+            "Il manque les crochets : \"[parameters('vmName')]\"",
+            "Il faut des guillemets simples",
+            "parameters ne peut pas être utilisé dans name",
+            "Il manque contentVersion"
+          ],
+          "answer": 0,
+          "explain": "Une expression ARM doit être entourée de crochets, sinon la valeur est traitée comme une chaîne littérale. Les autres propositions sont fausses : parameters() est valide dans name."
+        },
+        {
+          "id": "cp-01-q5",
+          "type": "single",
+          "q": "Tu dois obtenir un fichier Bicep à partir d’un template ARM JSON existant. Que fais-tu ?",
+          "choices": [
+            "az bicep build",
+            "az bicep decompile",
+            "az deployment group what-if",
+            "New-AzResourceGroupDeployment"
+          ],
+          "answer": 1,
+          "explain": "decompile convertit ARM → Bicep (best effort). build fait l’inverse."
+        },
+        {
+          "id": "cp-01-q6",
+          "type": "multi",
+          "q": "Quelles sections peuvent être absentes d’un template ARM valide ? (Choisis 2 réponses)",
+          "choices": [
+            "parameters",
+            "resources",
+            "outputs",
+            "$schema"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "parameters, variables et outputs sont optionnels. $schema et contentVersion sont requis ; resources doit être présent."
+        },
+        {
+          "id": "cp-01-q7",
+          "type": "multi",
+          "q": "Quels éléments permettent de réutiliser un même template pour dev et prod ? (Choisis 2 réponses)",
+          "choices": [
+            "Des parameters",
+            "Un fichier de paramètres par environnement",
+            "Mettre les valeurs en dur dans resources",
+            "Le mode Complete"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Les paramètres rendent le template générique, un fichier de paramètres fournit les valeurs de chaque environnement. Les valeurs en dur l’en empêchent ; le mode n’y change rien."
+        },
+        {
+          "id": "cp-01-q8",
+          "type": "yesno",
+          "q": "Tu as un template Bicep main.bicep. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Bicep est compilé en ARM JSON avant déploiement",
+            "Un déploiement en mode Complete ne supprime jamais rien",
+            "Un RG existant peut être exporté en template"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "Bicep est transpilé en ARM. Complete supprime les ressources absentes. L’export de RG existe (à nettoyer ensuite)."
+        },
+        {
+          "id": "cp-01-q9",
+          "type": "order",
+          "q": "Dans quel ordre déployer prudemment en mode Complete ?",
+          "items": [
+            "Écrire ou modifier le template",
+            "Lancer what-if en mode Complete",
+            "Vérifier les Delete prévus",
+            "Déployer en mode Complete"
+          ],
+          "explain": "On prépare, on simule, on contrôle ce qui sera supprimé, puis on applique."
+        }
+      ]
+    },
+    {
+      "id": "cp-02",
+      "title": "Machines virtuelles Azure",
+      "minutes": 35,
+      "hook": "Une VM Azure, c’est un appartement meublé en location : tu choisis la taille (la surface), le mobilier de départ (l’image), l’adresse (la région et la zone). Mais la facture continue tant que le bail court : fermer la porte (arrêter l’OS) ne suffit pas, il faut rendre les clés (désallouer).",
+      "objectives": [
+        "Créer une VM en choisissant image, taille, région/zone et authentification",
+        "Lister les ressources créées avec une VM (NIC, disque, IP, NSG) et leurs liens",
+        "Distinguer disque OS, disque de données et disque temporaire, et choisir un type de disque",
+        "Ajouter et initialiser un disque de données, installer une extension",
+        "Se connecter (RDP, SSH, Bastion) et distinguer Stopped de Stopped (deallocated)"
+      ],
+      "sections": [
+        {
+          "h": "Créer une VM : les choix",
+          "html": "<ul><li><strong>Image</strong> : Windows Server, Ubuntu, RHEL… ou image perso (cp-04). <strong>Taille</strong> (SKU) : voir tableau.</li><li><strong>Région</strong> : choisie à la création, non modifiable (déplacement = recréation, cp-04). <strong>Zone de disponibilité</strong> : 1, 2, 3 ou aucune (cp-03).</li><li><strong>Authentification</strong> : clé SSH (recommandé Linux) ou mot de passe ; Windows : utilisateur + mot de passe.</li><li><strong>Ports entrants</strong> : le portail propose d’ouvrir 22/3389 en créant un NSG. À éviter en production : préfère Bastion.</li></ul><table><thead><tr><th>Série</th><th>Usage</th></tr></thead><tbody><tr><td><strong>B</strong></td><td>Burstable : usage faible avec pics (dev/test, petits sites)</td></tr><tr><td><strong>D</strong></td><td>Usage général, équilibre CPU/mémoire</td></tr><tr><td><strong>E</strong></td><td>Mémoire optimisée (bases de données, cache)</td></tr><tr><td><strong>F</strong></td><td>Calcul optimisé (CPU élevé, traitement par lots)</td></tr><tr><td>L / N / M</td><td>Stockage local rapide / GPU / très grande mémoire</td></tr></tbody></table>"
+        },
+        {
+          "h": "Schéma : une VM et ses ressources",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Une VM reliée à sa carte réseau, son disque OS, ses disques de données, son IP publique et son NSG'><rect class='box2 cp' x='250' y='100' width='180' height='90' rx='8'/><text class='t tb tc' x='340' y='135'>Machine virtuelle</text><text class='ts tc' x='340' y='158'>taille + image + région</text><rect class='box' x='30' y='30' width='150' height='50' rx='8'/><text class='t tc' x='105' y='60'>Disque OS (managé)</text><rect class='box' x='30' y='115' width='150' height='50' rx='8'/><text class='t tc' x='105' y='145'>Disques de données</text><rect class='box warn' x='30' y='200' width='150' height='50' rx='8'/><text class='t tc' x='105' y='225'>Disque temporaire</text><rect class='box' x='500' y='30' width='150' height='50' rx='8'/><text class='t tc' x='575' y='60'>NIC</text><rect class='box' x='500' y='115' width='150' height='50' rx='8'/><text class='t tc' x='575' y='145'>NSG (sur NIC/subnet)</text><rect class='box' x='500' y='200' width='150' height='50' rx='8'/><text class='t tc' x='575' y='225'>IP publique (option)</text><line class='arrow' x1='180' y1='55' x2='250' y2='115' marker-end='url(#arr)'/><line class='arrow' x1='180' y1='140' x2='250' y2='145' marker-end='url(#arr)'/><line class='dash' x1='180' y1='225' x2='250' y2='170'/><line class='arrow' x1='498' y1='55' x2='430' y2='115' marker-end='url(#arr)'/><line class='line' x1='575' y1='80' x2='575' y2='115'/><line class='line' x1='575' y1='165' x2='575' y2='200'/><text class='ts' x='30' y='275'>Pointillé : temporaire, perdu au redéploiement ou redimensionnement</text></svg>",
+          "caption": "Tous ces éléments sont des ressources distinctes du RG. Supprimer la VM ne supprime pas forcément NIC, IP et disques (option à cocher)."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : supprimer une VM laisse par défaut disques, NIC et IP publique, qui <strong>continuent d’être facturés</strong> (ou occupent un quota). Supprime le RG pour tout nettoyer."
+        },
+        {
+          "h": "Disques managés",
+          "html": "<p>Les <strong>disques managés</strong> sont gérés par Azure (pas de storage account à administrer) et répliqués localement (LRS) ou entre zones (ZRS).</p><ul><li><strong>Disque OS</strong> : un par VM, jusqu’à plusieurs To, persistant.</li><li><strong>Disques de données</strong> : nombre max selon la taille de VM, persistants, détachables et réattachables ailleurs.</li><li><strong>Disque temporaire</strong> (D: sous Windows, /dev/sdb ou /mnt sous Linux, s’il existe pour la taille) : stockage local de l’hôte, <strong>vidé</strong> lors d’un redimensionnement, d’un redéploiement, d’une maintenance ayant déplacé la VM. Pagefile / swap seulement.</li></ul><table><thead><tr><th>Type</th><th>Usage</th></tr></thead><tbody><tr><td>Standard HDD</td><td>Sauvegarde, accès peu fréquent, le moins cher</td></tr><tr><td>Standard SSD</td><td>Serveurs web, dev/test, charges légères</td></tr><tr><td>Premium SSD</td><td>Production, faible latence, IOPS garantis</td></tr><tr><td>Premium SSD v2</td><td>IOPS/débit/capacité réglables séparément, zones ; pas disque OS</td></tr><tr><td>Ultra Disk</td><td>Charges très exigeantes (bases critiques), latence sous la milliseconde ; pas disque OS</td></tr></tbody></table><p>Les types Premium ne sont supportés que par les tailles de VM « s » (ex. D2<strong>s</strong>_v5).</p>"
+        },
+        {
+          "callout": "tip",
+          "html": "Mémo : « le disque temporaire est un brouillon ». Aucune donnée à conserver dessus. Pour un disque d’OS/données bon marché, Standard SSD est un bon compromis ; Premium SSD pour la prod."
+        },
+        {
+          "h": "Ajouter et initialiser un disque de données",
+          "html": "<p>Attacher un disque (portail : VM → Disks → Add data disk, ou CLI) ne suffit pas : le disque est <em>brut</em>. Il faut l’initialiser <strong>dans l’OS</strong>.</p><pre>az vm disk attach -g rg-lab --vm-name vm1 --name data1 --new --size-gb 64 --sku Premium_LRS</pre><ul><li><strong>Windows</strong> : Gestion des disques (ou <code>Initialize-Disk</code>, <code>New-Partition</code>, <code>Format-Volume</code>).</li><li><strong>Linux</strong> : <code>lsblk</code>, <code>fdisk</code>/<code>parted</code>, <code>mkfs.ext4 /dev/sdc1</code>, <code>mount</code>, puis entrée dans <code>/etc/fstab</code> (UUID).</li></ul><p>Un disque peut être agrandi (Premium/Standard : VM souvent à désallouer, sauf option de redimensionnement à chaud) mais jamais réduit.</p>"
+        },
+        {
+          "h": "Extensions",
+          "html": "<p>Une <strong>extension</strong> est un petit agent déployé dans la VM : <em>Custom Script Extension</em> (exécute un script à la création, ex. installer nginx), Azure Monitor Agent, Azure Disk Encryption, Desired State Configuration, antivirus… Elles s’installent via portail, CLI (<code>az vm extension set</code>), ou template. Prérequis : l’agent invité (Azure VM Agent) et un accès sortant à Internet/Azure.</p><pre>az vm extension set -g rg-lab --vm-name vm1 --name CustomScript --publisher Microsoft.Azure.Extensions --settings '{\"commandToExecute\":\"apt-get update &amp;&amp; apt-get install -y nginx\"}'</pre>"
+        },
+        {
+          "h": "Connexion et Bastion",
+          "html": "<ul><li><strong>RDP</strong> (Windows, TCP 3389) et <strong>SSH</strong> (Linux, TCP 22) via l’IP publique ou privée (VPN/peering). Il faut une règle NSG qui l’autorise.</li><li><strong>Azure Bastion</strong> : service managé dans un subnet dédié <code>AzureBastionSubnet</code> (au moins /26), RDP/SSH depuis le portail en TLS (443), <strong>sans IP publique sur la VM</strong> et sans ouvrir 3389/22 à Internet. Les SKU Developer (gratuit/partagé, une VM à la fois), Basic, Standard, Premium ; certaines fonctions sont en aperçu selon la SKU.</li><li>Just-in-time VM access (Defender for Cloud) ouvre les ports temporairement.</li></ul>"
+        },
+        {
+          "h": "États et facturation",
+          "html": "<table><thead><tr><th>État</th><th>Calcul facturé ?</th><th>IP publique dynamique</th></tr></thead><tbody><tr><td>Running</td><td>Oui</td><td>Conservée</td></tr><tr><td>Stopped (arrêtée depuis l’OS)</td><td><strong>Oui</strong> : ressources toujours réservées</td><td>Conservée</td></tr><tr><td>Stopped (deallocated)</td><td><strong>Non</strong> (disques et IP statique restent facturés)</td><td>Peut changer</td></tr></tbody></table><p>Le bouton <strong>Stop</strong> du portail ou <code>az vm deallocate</code> désalloue. <code>shutdown</code> dans l’OS ou <code>az vm stop</code> laisse la VM allouée.</p>"
+        },
+        {
+          "h": "Schéma : les états d’une VM et la facture",
+          "caption": "Seule la désallocation arrête la facturation du calcul ; disques et IP statique restent facturés.",
+          "svg": "<svg viewBox='0 0 680 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Cycle Running vers Stopped puis Deallocated avec indication de la facturation'><rect class='box ok' x='20' y='80' width='170' height='80' rx='8'/><text class='t tb tc' x='105' y='112'>Running</text><text class='ts tc' x='105' y='136'>calcul facturé</text><rect class='box warn' x='255' y='80' width='170' height='80' rx='8'/><text class='t tb tc' x='340' y='112'>Stopped</text><text class='ts tc' x='340' y='136'>OS arrêté : calcul facturé</text><rect class='box2 cp' x='490' y='80' width='170' height='80' rx='8'/><text class='t tb tc' x='575' y='108'>Stopped</text><text class='t tb tc' x='575' y='126'>(deallocated)</text><text class='ts tc' x='575' y='146'>calcul non facturé</text><line class='arrow' x1='190' y1='120' x2='253' y2='120' marker-end='url(#arr)'/><text class='ts tc' x='222' y='70'>shutdown OS</text><line class='arrow' x1='425' y1='120' x2='488' y2='120' marker-end='url(#arr)'/><text class='ts tc' x='456' y='70'>deallocate</text><path class='dash' d='M575 160 L575 200 L105 200 L105 162' marker-end='url(#arr)'/><text class='ts tc' x='340' y='222'>start (nouvel hôte, IP dynamique peut changer)</text></svg>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « réduire le coût d’une VM éteinte la nuit » → <strong>deallocate</strong> (ou auto-shutdown + arrêt via le portail), pas « shutdown dans Windows ». Les disques managés restent facturés même désallouée."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : « Stopped » EC2 ne facture pas le calcul, donc ≈ Azure « deallocated ». L’état Azure « Stopped » (non désalloué) n’a pas d’équivalent : il garde la facturation. Disque OS = EBS root ; disque temporaire ≈ instance store ; clé SSH/mot de passe ≈ key pair ; Bastion ≈ SSM Session Manager."
+        }
+      ],
+      "awsBridge": "EC2 → Azure VM : type d’instance → taille (B≈T burstable, D≈M/m, E≈R, F≈C) ; AMI → image ; EBS → disques managés (gp3 ≈ Premium SSD/Standard SSD, io2 Block Express ≈ Ultra/Premium v2) ; instance store ≈ disque temporaire ; Security Group → NSG ; Elastic IP ≈ IP publique statique ; SSM Session Manager ≈ Bastion ; user-data ≈ Custom Script Extension. Différence majeure : la facture suit l’état « allocated », pas « running ».",
+      "keyPoints": [
+        "Une VM = plusieurs ressources : VM, disque OS, NIC, (IP publique), NSG",
+        "Séries : B burstable, D général, E mémoire, F calcul ; région fixée à la création",
+        "Disque temporaire = perdu au redimensionnement/redéploiement ; ne rien y stocker",
+        "Types de disques : Standard HDD < Standard SSD < Premium SSD < Premium SSD v2 < Ultra",
+        "Un disque de données attaché doit être initialisé et formaté dans l’OS",
+        "Bastion = RDP/SSH via le portail, subnet AzureBastionSubnet, pas d’IP publique sur la VM",
+        "Pour ne plus payer le calcul : désallouer (Stopped (deallocated)), pas seulement arrêter l’OS"
+      ],
+      "glossary": [
+        {
+          "term": "SKU / taille de VM",
+          "def": "Combinaison CPU, mémoire, stockage et réseau, ex. Standard_D2s_v5."
+        },
+        {
+          "term": "Disque managé",
+          "def": "Disque dont Azure gère le stockage sous-jacent."
+        },
+        {
+          "term": "Disque temporaire",
+          "def": "Stockage local non persistant de l’hôte."
+        },
+        {
+          "term": "Custom Script Extension",
+          "def": "Extension qui exécute un script dans la VM."
+        },
+        {
+          "term": "Azure Bastion",
+          "def": "Service managé RDP/SSH via TLS depuis le portail."
+        },
+        {
+          "term": "Désallouer",
+          "def": "Libérer le matériel réservé ; arrête la facturation du calcul."
+        },
+        {
+          "term": "NIC",
+          "def": "Network Interface Card : carte réseau virtuelle portant IP privée et NSG."
+        }
+      ],
+      "lab": {
+        "title": "Créer et administrer une VM (inspiré LAB_08)",
+        "goal": "Créer une VM, attacher et initialiser un disque, installer nginx par extension, désallouer.",
+        "cost": "~0,05 à 0,20 € si supprimé dans l’heure (Standard_B2s)",
+        "steps": [
+          "Portail : crée la VM Ubuntu (Standard_B2s, clé SSH) dans rg-lab08.",
+          "Observe dans le RG les ressources créées (NIC, disque, IP, NSG).",
+          "Ajoute un disque de données de 8 Go, connecte-toi en SSH et formate-le (mkfs, mount).",
+          "Installe nginx via Custom Script Extension, teste l’IP publique (ouvre le port 80 dans le NSG).",
+          "Désalloue la VM et compare l’état avec un arrêt depuis l’OS."
+        ],
+        "cli": "az group create -n rg-lab08 -l westeurope\naz vm create -g rg-lab08 -n vm1 --image Ubuntu2204 --size Standard_B2s --admin-username azureuser --generate-ssh-keys\naz vm disk attach -g rg-lab08 --vm-name vm1 --name data1 --new --size-gb 8\naz vm open-port -g rg-lab08 -n vm1 --port 80\naz vm deallocate -g rg-lab08 -n vm1\n# PowerShell\nNew-AzVM -ResourceGroupName rg-lab08 -Name vm1 -Location westeurope -Image Ubuntu2204 -Size Standard_B2s\nStop-AzVM -ResourceGroupName rg-lab08 -Name vm1 -Force",
+        "cleanup": "az group delete -n rg-lab08 --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_08-Manage_Virtual_Machines.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Tailles des machines virtuelles",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/sizes/overview"
+        },
+        {
+          "t": "Microsoft Learn — Types de disques managés",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/disks-types"
+        },
+        {
+          "t": "Microsoft Learn — États et facturation des VM",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/states-billing"
+        },
+        {
+          "t": "Microsoft Learn — Azure Bastion",
+          "u": "https://learn.microsoft.com/fr-fr/azure/bastion/bastion-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Série de VM burstable ?",
+          "a": "Série B (dev/test, charge faible avec pics)."
+        },
+        {
+          "q": "Série optimisée mémoire ?",
+          "a": "Série E."
+        },
+        {
+          "q": "Série optimisée calcul ?",
+          "a": "Série F."
+        },
+        {
+          "q": "Que devient le disque temporaire lors d’un redimensionnement ?",
+          "a": "Son contenu est perdu."
+        },
+        {
+          "q": "5 types de disques managés ?",
+          "a": "Standard HDD, Standard SSD, Premium SSD, Premium SSD v2, Ultra Disk."
+        },
+        {
+          "q": "Quels disques ne peuvent pas être disque OS ?",
+          "a": "Premium SSD v2 et Ultra Disk."
+        },
+        {
+          "q": "Après attachement d’un disque de données, que faut-il faire ?",
+          "a": "L’initialiser, partitionner et formater dans l’OS."
+        },
+        {
+          "q": "Rôle de la Custom Script Extension ?",
+          "a": "Exécuter un script dans la VM (installation, configuration)."
+        },
+        {
+          "q": "Nom du subnet requis par Bastion ?",
+          "a": "AzureBastionSubnet."
+        },
+        {
+          "q": "Arrêt depuis l’OS : calcul facturé ?",
+          "a": "Oui, la VM reste allouée."
+        },
+        {
+          "q": "Quel état arrête la facturation du calcul ?",
+          "a": "Stopped (deallocated)."
+        },
+        {
+          "q": "Les disques d’une VM désallouée sont-ils facturés ?",
+          "a": "Oui."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-02-q1",
+          "type": "single",
+          "q": "Your company wants to stop paying for the compute of a VM that is not used at night. What should you do?",
+          "choices": [
+            "Shut down the OS from inside the VM",
+            "Deallocate the VM from the portal or with az vm deallocate",
+            "Delete the NIC",
+            "Resize the VM to B1s"
+          ],
+          "answer": 1,
+          "explain": "Seule la désallocation libère le matériel et arrête la facturation du calcul. Un arrêt depuis l’OS laisse la VM allouée (facturée). Supprimer la NIC ou redimensionner ne règle rien."
+        },
+        {
+          "id": "cp-02-q2",
+          "type": "single",
+          "q": "Tu stockes un fichier temporaire sur le disque D: d’une VM Windows. Que se passe-t-il lors du redimensionnement vers une autre taille ?",
+          "choices": [
+            "Il est conservé",
+            "Il est perdu",
+            "Il est déplacé sur le disque OS",
+            "Il est répliqué en ZRS"
+          ],
+          "answer": 1,
+          "explain": "Le disque temporaire est local à l’hôte : il est vidé lors d’un redimensionnement ou redéploiement. Les trois autres réponses supposent une persistance qui n’existe pas."
+        },
+        {
+          "id": "cp-02-q3",
+          "type": "single",
+          "q": "Vous voulez une connexion RDP/SSH aux VM depuis le portail, sans IP publique sur les VM ni port 3389/22 ouvert à Internet. Quelle solution ?",
+          "choices": [
+            "Azure Bastion",
+            "Application Gateway",
+            "Un NSG ouvrant 3389 à Any",
+            "Azure Firewall DNAT uniquement"
+          ],
+          "answer": 0,
+          "explain": "Bastion fournit RDP/SSH via TLS dans un subnet AzureBastionSubnet. Application Gateway est un équilibreur L7 web ; ouvrir 3389 à Any est l’inverse du besoin ; DNAT exposerait toujours le port."
+        },
+        {
+          "id": "cp-02-q4",
+          "type": "single",
+          "q": "Tu as attaché un nouveau disque de données à une VM Linux. Elle ne le voit pas monté. Que manque-t-il ?",
+          "choices": [
+            "Redémarrer le NSG",
+            "Partitionner, formater et monter le disque dans l’OS",
+            "Changer la taille de VM",
+            "Activer Bastion"
+          ],
+          "answer": 1,
+          "explain": "Le disque attaché est brut. Il faut partitionner, créer un système de fichiers et le monter (fstab). Les autres actions n’ont aucun rapport."
+        },
+        {
+          "id": "cp-02-q5",
+          "type": "single",
+          "q": "Quel type de disque convient pour une base de données critique nécessitant une latence inférieure à la milliseconde et des IOPS réglables ?",
+          "choices": [
+            "Standard HDD",
+            "Standard SSD",
+            "Ultra Disk",
+            "Disque temporaire"
+          ],
+          "answer": 2,
+          "explain": "Ultra Disk vise les charges les plus exigeantes avec IOPS/débit réglables. Standard HDD/SSD sont trop lents ; le disque temporaire n’est pas persistant."
+        },
+        {
+          "id": "cp-02-q6",
+          "type": "multi",
+          "q": "Quelles ressources sont créées en général avec une VM créée depuis le portail ? (Choisis 3 réponses)",
+          "choices": [
+            "Interface réseau (NIC)",
+            "Disque OS managé",
+            "NSG",
+            "Azure Key Vault",
+            "Load balancer"
+          ],
+          "answer": [
+            0,
+            1,
+            2
+          ],
+          "explain": "Le portail crée NIC, disque OS et NSG (plus IP publique si demandée). Key Vault et Load balancer ne sont pas créés par défaut."
+        },
+        {
+          "id": "cp-02-q7",
+          "type": "multi",
+          "q": "Quelles tailles de série sont adaptées ? Choisis 2 bonnes associations.",
+          "choices": [
+            "B : dev/test avec pics occasionnels",
+            "E : mémoire optimisée",
+            "F : stockage mémoire optimisé",
+            "D : GPU"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "B = burstable, E = mémoire. F est calcul optimisé, D est usage général ; le GPU correspond à la série N."
+        },
+        {
+          "id": "cp-02-q8",
+          "type": "yesno",
+          "q": "Une VM Windows est arrêtée via Arrêter dans Windows (état Stopped, non désalloué). Indique si chaque énoncé est vrai.",
+          "statements": [
+            "Le calcul de la VM est toujours facturé",
+            "Les disques managés sont facturés",
+            "Désallouer la VM arrêterait la facturation du calcul"
+          ],
+          "answer": [
+            true,
+            true,
+            true
+          ],
+          "explain": "Stopped sans désallocation garde les ressources réservées donc facturées ; les disques sont toujours facturés ; la désallocation libère le calcul."
+        },
+        {
+          "id": "cp-02-q9",
+          "type": "order",
+          "q": "Dans quel ordre exploiter un nouveau disque de données ?",
+          "items": [
+            "Créer et attacher le disque à la VM",
+            "Se connecter à la VM",
+            "Initialiser et partitionner le disque",
+            "Formater et monter le volume"
+          ],
+          "explain": "Le disque doit d’abord exister et être attaché ; ensuite on l’administre depuis l’OS : initialiser, partitionner, formater, monter."
+        }
+      ]
+    },
+    {
+      "id": "cp-03",
+      "title": "Disponibilité et mise à l’échelle des VM",
+      "minutes": 30,
+      "hook": "Imagine une chaîne de boulangeries. Mettre toutes les machines à pain dans la même cuisine, c’est risquer de tout perdre si le four saute (panne). Les répartir dans plusieurs cuisines du même bâtiment (availability set) protège d’une panne de four ; les répartir dans plusieurs bâtiments (zones) protège même d’une coupure de courant du quartier. Et quand la file s’allonge, tu ouvres des caisses supplémentaires : c’est l’autoscale.",
+      "objectives": [
+        "Expliquer domaines de panne (fault domains) et domaines de mise à jour (update domains)",
+        "Comparer availability set (99,95 %) et availability zones (99,99 %)",
+        "Distinguer VMSS Uniform et Flexible",
+        "Configurer des règles d’autoscale (métrique, planification) avec min/max/default",
+        "Choisir une scale-in policy et reconnaître les pièges de SLA"
+      ],
+      "sections": [
+        {
+          "h": "Pannes matérielles et maintenance",
+          "html": "<p>Deux types d’événements te menacent : une <strong>panne</strong> imprévue (rack, alimentation, réseau) et une <strong>maintenance planifiée</strong> d’Azure (mise à jour de l’hôte).</p><ul><li><strong>Fault domain (FD)</strong> : groupe de matériel partageant alimentation et switch réseau, comme un rack. Deux VM dans deux FD ne tombent pas ensemble sur une panne de rack.</li><li><strong>Update domain (UD)</strong> : groupe redémarré à la fois lors d’une maintenance. Azure ne maintient qu’un UD à la fois.</li></ul><p>Une VM seule avec disques Premium SSD a un SLA de 99,9 %. Pour plus, il faut plusieurs VM réparties.</p>"
+        },
+        {
+          "h": "Schéma : availability set vs zones",
+          "svg": "<svg viewBox='0 0 700 320' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='À gauche un availability set avec deux fault domains dans un datacentre ; à droite trois zones de disponibilité chacune avec une VM'><rect class='box2' x='20' y='20' width='320' height='260' rx='10'/><text class='t tb tc' x='180' y='46'>Availability set (1 datacentre)</text><rect class='box cp' x='40' y='64' width='130' height='70' rx='8'/><text class='ts tc' x='105' y='82'>FD 0</text><rect class='box ok' x='52' y='92' width='50' height='32' rx='4'/><text class='ts tc' x='77' y='113'>VM1</text><rect class='box ok' x='108' y='92' width='50' height='32' rx='4'/><text class='ts tc' x='133' y='113'>VM3</text><rect class='box cp' x='190' y='64' width='130' height='70' rx='8'/><text class='ts tc' x='255' y='82'>FD 1</text><rect class='box ok' x='202' y='92' width='50' height='32' rx='4'/><text class='ts tc' x='227' y='113'>VM2</text><rect class='box ok' x='258' y='92' width='50' height='32' rx='4'/><text class='ts tc' x='283' y='113'>VM4</text><text class='t tc' x='180' y='170'>Protège : panne de rack,</text><text class='t tc' x='180' y='190'>maintenance (UD)</text><text class='t tb tc' x='180' y='225'>SLA 99,95 %</text><text class='ts tc' x='180' y='250'>pas de protection contre panne du site</text><rect class='box2' x='360' y='20' width='320' height='260' rx='10'/><text class='t tb tc' x='520' y='46'>Availability zones (1 région)</text><rect class='box cp' x='375' y='64' width='92' height='110' rx='8'/><text class='ts tc' x='421' y='84'>Zone 1</text><rect class='box ok' x='391' y='104' width='60' height='36' rx='4'/><text class='ts tc' x='421' y='127'>VM1</text><rect class='box cp' x='474' y='64' width='92' height='110' rx='8'/><text class='ts tc' x='520' y='84'>Zone 2</text><rect class='box ok' x='490' y='104' width='60' height='36' rx='4'/><text class='ts tc' x='520' y='127'>VM2</text><rect class='box cp' x='573' y='64' width='92' height='110' rx='8'/><text class='ts tc' x='619' y='84'>Zone 3</text><rect class='box ok' x='589' y='104' width='60' height='36' rx='4'/><text class='ts tc' x='619' y='127'>VM3</text><text class='t tc' x='520' y='205'>Protège : panne d’un datacentre entier</text><text class='t tb tc' x='520' y='235'>SLA 99,99 %</text><text class='ts tc' x='520' y='258'>alim., refroidissement, réseau séparés</text></svg>",
+          "caption": "Availability set : répartition dans un même datacentre. Zones : datacentres physiquement séparés dans une région."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : une VM peut être placée dans un availability set OU une zone, <strong>jamais les deux</strong>. L’availability set se choisit à la création de la VM (on ne peut pas l’ajouter ensuite sans recréer/déplacer la VM). Toutes les régions n’ont pas de zones. Pour une panne de datacentre : zones, pas availability set."
+        },
+        {
+          "h": "Availability sets",
+          "html": "<p>Un <strong>availability set</strong> répartit ses VM sur des fault domains (jusqu’à 3 par défaut selon la région) et update domains (5 par défaut, jusqu’à 20). Mets les VM de même rôle (2 web, 2 base) dans des sets <em>différents par rôle</em>, derrière un load balancer. SLA : <strong>99,95 %</strong> avec au moins 2 VM. Gratuit : tu paies seulement les VM. Les disques managés sont alignés avec les FD : choisis le type « Aligned ».</p>"
+        },
+        {
+          "h": "Availability zones",
+          "html": "<p>Une <strong>zone</strong> est un ou plusieurs datacentres avec alimentation, refroidissement et réseau indépendants, dans une région. Tu places la VM dans la zone 1, 2 ou 3. SLA : <strong>99,99 %</strong> avec au moins 2 VM dans 2 zones. Les ressources peuvent être <em>zonales</em> (liées à une zone) ou <em>zone-redundant</em> (ZRS, répliquées, ex. Standard Load Balancer, disques ZRS). Les IP publiques Standard peuvent être zone-redundant.</p>"
+        },
+        {
+          "h": "Virtual Machine Scale Sets (VMSS)",
+          "html": "<p>Un <strong>VMSS</strong> gère un groupe de VM identiques, avec un nombre qui varie. Deux modes d’orchestration :</p><table><thead><tr><th>Mode</th><th>Caractéristiques</th></tr></thead><tbody><tr><td><strong>Flexible</strong> (recommandé, défaut)</td><td>VM individuelles visibles, mix de tailles/spot possible, zones et fault domains explicites ; haute disponibilité, autoscale supporté.</td></tr><tr><td><strong>Uniform</strong></td><td>VM strictement identiques via un modèle unique ; gestion à l’échelle (milliers d’instances), anciennes fonctions comme le upgrade policy automatique.</td></tr></tbody></table><p>Le VMSS lui-même est gratuit, tu paies les VM, disques et réseau. Les VMSS se répartissent sur les zones (<code>--zones 1 2 3</code>).</p>"
+        },
+        {
+          "h": "Autoscale",
+          "html": "<p>L’<strong>autoscale</strong> (Azure Monitor autoscale) ajuste le nombre d’instances :</p><ul><li><strong>Basé sur une métrique</strong> : « si CPU moyen &gt; 70 % pendant 10 min, ajouter 1 instance » ; « si CPU &lt; 30 %, retirer 1 ». Crée toujours une règle de scale-out ET de scale-in. Prévois un <em>cool-down</em> pour éviter le « flapping ».</li><li><strong>Planifié</strong> : plus d’instances en heure de pointe (ex. 8 h-18 h en semaine), avec fuseau horaire.</li><li><strong>Limites</strong> : <strong>minimum</strong>, <strong>maximum</strong>, <strong>default</strong> (valeur utilisée si les métriques sont indisponibles).</li></ul><pre>az monitor autoscale create -g rg-lab --resource vmss1 --resource-type Microsoft.Compute/virtualMachineScaleSets --name auto1 --min-count 2 --max-count 6 --count 2\naz monitor autoscale rule create -g rg-lab --autoscale-name auto1 --condition 'Percentage CPU &gt; 70 avg 10m' --scale out 1\naz monitor autoscale rule create -g rg-lab --autoscale-name auto1 --condition 'Percentage CPU &lt; 30 avg 10m' --scale in 1</pre>"
+        },
+        {
+          "h": "Schéma : autoscale dans le temps",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Courbe de charge CPU, seuils 70 et 30 pour cent, et nombre d’instances qui passe de 2 à 3 puis à 4 avant de redescendre'><line class='line' x1='60' y1='20' x2='60' y2='200'/><line class='line' x1='60' y1='200' x2='650' y2='200'/><text class='ts' x='10' y='30'>CPU %</text><line class='dash ko' x1='60' y1='70' x2='650' y2='70'/><text class='ts' x='560' y='62'>seuil scale-out 70 %</text><line class='dash ok' x1='60' y1='150' x2='650' y2='150'/><text class='ts' x='560' y='168'>seuil scale-in 30 %</text><path class='line' d='M60 170 L150 140 L230 80 L300 40 L380 60 L460 110 L540 160 L650 175'/><text class='ts' x='65' y='215'>temps</text><rect class='box2 cp' x='60' y='235' width='160' height='40' rx='6'/><text class='t tc' x='140' y='260'>2 instances (min)</text><rect class='box2 cp' x='230' y='235' width='110' height='40' rx='6'/><text class='t tc' x='285' y='260'>3</text><rect class='box2 cp' x='350' y='235' width='130' height='40' rx='6'/><text class='t tc' x='415' y='260'>4</text><rect class='box2 cp' x='490' y='235' width='160' height='40' rx='6'/><text class='t tc' x='570' y='260'>3 puis 2</text></svg>",
+          "caption": "CPU au-dessus de 70 % : scale-out. Sous 30 % : scale-in, jusqu’au minimum. Le nombre d’instances reste toujours entre min et max."
+        },
+        {
+          "callout": "tip",
+          "html": "Scale-in policy du VMSS : <strong>Default</strong> (équilibrer entre zones/FD puis supprimer la plus grande instance ID), <strong>NewestVM</strong>, <strong>OldestVM</strong>. Les <em>instance protection</em> peuvent exclure une instance du scale-in."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : VMSS ≈ Auto Scaling Group ; règles métriques ≈ target tracking/step scaling ; règle planifiée ≈ scheduled action ; min/max/desired ≈ min/max/default ; zones ≈ AZ ; availability set ≈ placement group de type spread (approximation). Une ASG se distribue par défaut sur plusieurs AZ ; un VMSS Flexible doit être configuré avec ses zones."
+        }
+      ],
+      "awsBridge": "ASG → VMSS ; Launch Template → modèle de VMSS ; AZ → Availability Zone ; Spread placement group ≈ availability set (mêmes idées de FD, mais Azure y ajoute des update domains). SLA AWS non comparables ; retiens les chiffres Azure : VM seule Premium 99,9 %, availability set 99,95 %, zones 99,99 %. Différence : un load balancer n’est pas intégré au VMSS (il faut le brancher).",
+      "keyPoints": [
+        "Fault domain = panne matérielle (rack) ; update domain = redémarrages de maintenance",
+        "Availability set : même datacentre, SLA 99,95 % (2+ VM) ; zones : datacentres distincts, SLA 99,99 %",
+        "Une VM est dans un set OU une zone, pas les deux ; le set se choisit à la création",
+        "VMSS Flexible (recommandé) vs Uniform (VM strictement identiques)",
+        "Autoscale : règles métriques et/ou planifiées avec min, max, default ; prévoir out ET in",
+        "Scale-in policy : Default, NewestVM, OldestVM",
+        "Le VMSS est gratuit ; seul le calcul consommé est facturé"
+      ],
+      "glossary": [
+        {
+          "term": "Fault domain",
+          "def": "Groupe matériel partageant alimentation et réseau (rack)."
+        },
+        {
+          "term": "Update domain",
+          "def": "Groupe de VM redémarrées ensemble pendant la maintenance."
+        },
+        {
+          "term": "Availability set",
+          "def": "Regroupement logique répartissant les VM sur FD et UD."
+        },
+        {
+          "term": "Availability zone",
+          "def": "Datacentre(s) séparé(s) physiquement dans une région."
+        },
+        {
+          "term": "VMSS",
+          "def": "Virtual Machine Scale Set : groupe de VM à taille variable."
+        },
+        {
+          "term": "Autoscale",
+          "def": "Ajustement automatique du nombre d’instances selon règles."
+        },
+        {
+          "term": "Scale-in policy",
+          "def": "Règle choisissant quelle instance supprimer lors d’un scale-in."
+        }
+      ],
+      "lab": {
+        "title": "VMSS avec autoscale (inspiré LAB_08)",
+        "goal": "Créer un VMSS Flexible sur 2 zones, ajouter des règles d’autoscale, observer le nombre d’instances.",
+        "cost": "~0,10 à 0,30 € si supprimé dans l’heure (B1s/B2s, 2 instances)",
+        "steps": [
+          "Portail : Virtual machine scale sets → Create, mode Flexible, zones 1 et 2, taille B1s, 2 instances.",
+          "Onglet Scaling : activer Custom autoscale, min 2, max 4, règle CPU > 70 % +1 instance.",
+          "Ajoute la règle inverse (CPU < 30 %, -1).",
+          "Ajoute un profil planifié (en semaine) avec min 3.",
+          "Observe Instances et le journal Run history d’autoscale."
+        ],
+        "cli": "az group create -n rg-lab08b -l westeurope\naz vmss create -g rg-lab08b -n vmss1 --image Ubuntu2204 --vm-sku Standard_B1s --instance-count 2 --orchestration-mode Flexible --zones 1 2 --admin-username azureuser --generate-ssh-keys\naz monitor autoscale create -g rg-lab08b --resource vmss1 --resource-type Microsoft.Compute/virtualMachineScaleSets --name auto1 --min-count 2 --max-count 4 --count 2\naz monitor autoscale rule create -g rg-lab08b --autoscale-name auto1 --condition 'Percentage CPU > 70 avg 5m' --scale out 1",
+        "cleanup": "az group delete -n rg-lab08b --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_08-Manage_Virtual_Machines.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Disponibilité des VM",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/availability"
+        },
+        {
+          "t": "Microsoft Learn — Availability sets",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/availability-set-overview"
+        },
+        {
+          "t": "Microsoft Learn — Vue d’ensemble des VMSS",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machine-scale-sets/overview"
+        },
+        {
+          "t": "Microsoft Learn — Autoscale des VMSS",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-autoscale-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Fault domain ?",
+          "a": "Groupe matériel partageant alimentation et réseau ; limite l’impact d’une panne."
+        },
+        {
+          "q": "Update domain ?",
+          "a": "Groupe de VM redémarrées ensemble lors d’une maintenance."
+        },
+        {
+          "q": "SLA d’un availability set (2+ VM) ?",
+          "a": "99,95 %."
+        },
+        {
+          "q": "SLA de VM en availability zones (2+ zones) ?",
+          "a": "99,99 %."
+        },
+        {
+          "q": "Peut-on mettre une VM à la fois dans un set et une zone ?",
+          "a": "Non."
+        },
+        {
+          "q": "Quand choisir l’availability set ?",
+          "a": "À la création de la VM ; pas modifiable après."
+        },
+        {
+          "q": "Mode d’orchestration VMSS recommandé ?",
+          "a": "Flexible."
+        },
+        {
+          "q": "Deux modes d’orchestration VMSS ?",
+          "a": "Uniform et Flexible."
+        },
+        {
+          "q": "Trois valeurs d’un profil d’autoscale ?",
+          "a": "Minimum, maximum, default."
+        },
+        {
+          "q": "Pourquoi faut-il une règle de scale-in ?",
+          "a": "Sinon le nombre d’instances ne redescend jamais."
+        },
+        {
+          "q": "Scale-in policies disponibles ?",
+          "a": "Default, NewestVM, OldestVM."
+        },
+        {
+          "q": "Combien coûte un VMSS ?",
+          "a": "Rien pour le VMSS lui-même ; tu paies les VM, disques et réseau."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-03-q1",
+          "type": "single",
+          "q": "Your company must keep a web app available if an entire datacenter fails in a region. You deploy two VMs. What should you use?",
+          "choices": [
+            "An availability set",
+            "Availability zones",
+            "A larger VM size",
+            "Premium SSD disks only"
+          ],
+          "answer": 1,
+          "explain": "Les zones répartissent les VM dans des datacentres distincts (SLA 99,99 %). Un availability set reste dans un même datacentre ; la taille ou le type de disque ne protège pas d’une panne de site."
+        },
+        {
+          "id": "cp-03-q2",
+          "type": "single",
+          "q": "Quel SLA Microsoft garantit pour deux VM ou plus dans un availability set ?",
+          "choices": [
+            "99,9 %",
+            "99,95 %",
+            "99,99 %",
+            "100 %"
+          ],
+          "answer": 1,
+          "explain": "Availability set : 99,95 %. 99,9 % est pour une VM seule avec Premium SSD ; 99,99 % pour les zones."
+        },
+        {
+          "id": "cp-03-q3",
+          "type": "single",
+          "q": "Une VM existante n’est pas dans un availability set. Tu veux l’y ajouter sans changer de région. Que dois-tu savoir ?",
+          "choices": [
+            "C’est possible à chaud depuis le portail",
+            "L’availability set se définit à la création : il faut recréer la VM ou la déplacer",
+            "Il suffit de changer le tag",
+            "Il faut une zone"
+          ],
+          "answer": 1,
+          "explain": "Le set est choisi à la création (il existe des procédures pour recréer ou déplacer la VM dedans). On ne peut pas l’activer à chaud par un simple réglage."
+        },
+        {
+          "id": "cp-03-q4",
+          "type": "single",
+          "q": "Un VMSS s’étend de 2 à 6 instances. À quoi sert la valeur default du profil d’autoscale ?",
+          "choices": [
+            "Nombre maximal",
+            "Nombre utilisé si les métriques ne sont pas disponibles",
+            "Nombre minimal",
+            "Taille de VM"
+          ],
+          "answer": 1,
+          "explain": "Default est la valeur appliquée quand Azure Monitor ne peut pas lire les métriques. Min et max sont des bornes distinctes."
+        },
+        {
+          "id": "cp-03-q5",
+          "type": "single",
+          "q": "Tu configures une seule règle autoscale CPU > 70 % : +1 instance. Après le pic, que se passe-t-il ?",
+          "choices": [
+            "Le VMSS redescend automatiquement",
+            "Le nombre d’instances reste élevé : il manque une règle de scale-in",
+            "Le VMSS est supprimé",
+            "Les instances sont désallouées"
+          ],
+          "answer": 1,
+          "explain": "Sans règle scale-in, rien ne retire les instances. Il faut une règle inverse (par ex. CPU < 30 %)."
+        },
+        {
+          "id": "cp-03-q6",
+          "type": "multi",
+          "q": "Quelles affirmations sur les availability zones sont correctes ? (Choisis 2 réponses)",
+          "choices": [
+            "Une zone est composée d’un ou plusieurs datacentres indépendants",
+            "Toutes les régions Azure disposent de zones",
+            "Le SLA de 99,99 % exige au moins 2 VM dans 2 zones",
+            "Une VM peut être dans un set et une zone"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Un datacentre indépendant par zone et 2 VM dans 2 zones pour 99,99 % sont corrects. Toutes les régions n’ont pas de zones, et set + zone est impossible."
+        },
+        {
+          "id": "cp-03-q7",
+          "type": "multi",
+          "q": "Quelles actions d’autoscale sont possibles pour un VMSS ? (Choisis 2 réponses)",
+          "choices": [
+            "Règle basée sur le CPU",
+            "Profil planifié selon l’heure",
+            "Ajout automatique de disques de données",
+            "Changement de région automatique"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "L’autoscale gère le nombre d’instances par métriques ou planification. Il n’ajoute pas de disques et ne change pas de région."
+        },
+        {
+          "id": "cp-03-q8",
+          "type": "yesno",
+          "q": "Tu déploies un VMSS en mode Flexible. Indique si chaque énoncé est vrai.",
+          "statements": [
+            "Le mode Flexible est le mode recommandé",
+            "Le VMSS lui-même est facturé en plus des VM",
+            "Il peut être réparti sur plusieurs zones"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "Flexible est recommandé et peut utiliser plusieurs zones. Le VMSS est gratuit : seules les ressources consommées sont facturées."
+        },
+        {
+          "id": "cp-03-q9",
+          "type": "order",
+          "q": "Dans quel ordre configurer l’autoscale d’un VMSS ?",
+          "items": [
+            "Définir min, max et default",
+            "Ajouter la règle de scale-out",
+            "Ajouter la règle de scale-in",
+            "Vérifier le journal d’activité d’autoscale"
+          ],
+          "explain": "On pose les bornes, puis les deux règles (out et in), puis on vérifie le comportement."
+        }
+      ]
+    },
+    {
+      "id": "cp-04",
+      "title": "Exploiter ses VM",
+      "minutes": 30,
+      "hook": "Gérer une flotte de VM, c’est l’entretien d’une voiture de location : tu changes le moteur (redimensionner), tu la déménages dans un autre garage (déplacer), tu verrouilles le coffre (chiffrement), tu fais des photos de l’état à un instant donné (snapshots) et tu gardes un modèle d’origine pour en fabriquer d’autres (image).",
+      "objectives": [
+        "Redimensionner une VM et prévoir désallocation et perte du disque temporaire",
+        "Déplacer une VM vers un autre RG, abonnement ou région (Resource Mover)",
+        "Comparer SSE, Azure Disk Encryption, encryption at host et CMK avec disk encryption set",
+        "Créer snapshots et images, utiliser Azure Compute Gallery",
+        "Utiliser redeploy, boot diagnostics, run command"
+      ],
+      "sections": [
+        {
+          "h": "Redimensionner une VM",
+          "html": "<p>Changer de taille (<code>az vm resize</code>) redémarre la VM. Deux cas :</p><ul><li>La nouvelle taille est disponible sur le <strong>cluster matériel</strong> actuel : redimensionnement direct (redémarrage).</li><li>Elle n’est pas disponible sur ce cluster : il faut <strong>désallouer</strong> la VM (ce qui la déplace vers un autre cluster), redimensionner, puis redémarrer. Les IP publiques dynamiques peuvent changer.</li></ul><p>Si la VM est dans un availability set, il peut falloir désallouer <em>toutes</em> les VM du set. Le <strong>disque temporaire est perdu</strong>. Le quota de vCPU de la région doit couvrir la nouvelle taille.</p><pre>az vm list-vm-resize-options -g rg-lab -n vm1\naz vm deallocate -g rg-lab -n vm1\naz vm resize -g rg-lab -n vm1 --size Standard_D4s_v5\naz vm start -g rg-lab -n vm1</pre>"
+        },
+        {
+          "h": "Schéma : arbre de décision du redimensionnement",
+          "caption": "Dans tous les cas la VM redémarre et le disque temporaire est vidé.",
+          "svg": "<svg viewBox='0 0 680 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Si la taille est disponible sur le cluster on redimensionne directement sinon on désalloue puis redimensionne puis démarre'><rect class='box2 cp' x='20' y='95' width='170' height='70' rx='8'/><text class='t tb tc' x='105' y='125'>Nouvelle taille</text><text class='ts tc' x='105' y='146'>dispo sur le cluster ?</text><rect class='box ok' x='300' y='20' width='360' height='70' rx='8'/><text class='t tb tc' x='480' y='50'>OUI : resize direct</text><text class='ts tc' x='480' y='72'>redémarrage rapide</text><rect class='box warn' x='300' y='160' width='360' height='80' rx='8'/><text class='t tb tc' x='480' y='186'>NON : 1 désallouer  2 resize  3 start</text><text class='ts tc' x='480' y='210'>la VM change de cluster, IP dynamique peut changer</text><line class='arrow' x1='190' y1='115' x2='298' y2='62' marker-end='url(#arr)'/><line class='arrow' x1='190' y1='145' x2='298' y2='195' marker-end='url(#arr)'/></svg>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : on te demande l’<strong>ordre</strong> « arrêter / désallouer, redimensionner, démarrer ». Et le piège classique : « les données sur D: après redimensionnement » → perdues."
+        },
+        {
+          "h": "Déplacer une VM",
+          "html": "<ul><li><strong>Autre RG ou autre abonnement</strong> : Move resources (portail, <code>az resource move</code>). Les ressources liées (NIC, disques, IP, NSG, VNet…) doivent être déplacées ensemble ; l’ID change ; la région ne change pas. Il faut les droits sur source et cible (et le provider enregistré).</li><li><strong>Autre région ou zone</strong> : <strong>Azure Resource Mover</strong> prépare, valide et déplace les ressources d’une région à l’autre (VM, disques, NIC, VNet…). À défaut, on recrée la VM à partir d’un snapshot/image copié ou avec Azure Site Recovery.</li></ul>"
+        },
+        {
+          "h": "Chiffrement des disques",
+          "html": "<table><thead><tr><th>Option</th><th>Ce qu’elle chiffre</th><th>Clés</th></tr></thead><tbody><tr><td><strong>SSE</strong> (server-side encryption)</td><td>Données au repos sur les disques managés ; <strong>activé par défaut</strong>, AES-256</td><td>Platform-managed (défaut) ou customer-managed (CMK)</td></tr><tr><td><strong>Encryption at host</strong></td><td>Disques temporaire et caches, et flux vers le stockage : de bout en bout, dès l’hôte</td><td>PMK ou CMK</td></tr><tr><td><strong>Azure Disk Encryption (ADE)</strong></td><td>Volumes OS et données <em>dans la VM</em> (BitLocker Windows, DM-Crypt Linux)</td><td>Secret/clé dans <strong>Azure Key Vault</strong></td></tr><tr><td><strong>CMK avec Disk Encryption Set</strong></td><td>SSE avec ta clé, sur plusieurs disques</td><td>Clé dans Key Vault ou Managed HSM</td></tr></tbody></table><p>ADE exige un Key Vault <strong>dans la même région et le même abonnement</strong> que la VM, avec l’accès au chiffrement de disque (<em>enabled for disk encryption</em>). Le <strong>Disk Encryption Set (DES)</strong> référence la clé du Key Vault et s’associe aux disques, snapshots et images.</p>"
+        },
+        {
+          "h": "Schéma : les couches de chiffrement",
+          "svg": "<svg viewBox='0 0 680 280' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Couches de chiffrement : dans la VM Azure Disk Encryption, sur l’hôte encryption at host, sur le stockage SSE ; Key Vault fournit les clés'><rect class='box2' x='20' y='20' width='420' height='240' rx='10'/><text class='t tb' x='36' y='44'>Chemin des données</text><rect class='box cp' x='40' y='60' width='380' height='46' rx='8'/><text class='t tc' x='230' y='88'>Dans la VM : ADE (BitLocker / DM-Crypt)</text><rect class='box cp' x='40' y='120' width='380' height='46' rx='8'/><text class='t tc' x='230' y='148'>Sur l’hôte : encryption at host (+ temp, caches)</text><rect class='box cp' x='40' y='180' width='380' height='46' rx='8'/><text class='t tc' x='230' y='208'>Stockage : SSE (AES-256, défaut)</text><rect class='box warn' x='500' y='90' width='150' height='90' rx='8'/><text class='t tb tc' x='575' y='125'>Key Vault</text><text class='ts tc' x='575' y='148'>clés / secrets</text><text class='ts tc' x='575' y='165'>même région (ADE)</text><line class='arrow' x1='500' y1='110' x2='420' y2='83' marker-end='url(#arr)'/><line class='arrow' x1='500' y1='135' x2='420' y2='143' marker-end='url(#arr)'/><line class='arrow' x1='500' y1='160' x2='420' y2='203' marker-end='url(#arr)'/><text class='ts tc' x='575' y='215'>via Disk Encryption Set (CMK)</text></svg>",
+          "caption": "SSE est toujours là. On ajoute ADE (chiffrement à l’intérieur de l’OS) et/ou encryption at host selon le besoin."
+        },
+        {
+          "callout": "tip",
+          "html": "Quel chiffrement ? « Rien à faire » → SSE par défaut. « Contrôler sa propre clé » → CMK + Disk Encryption Set. « Chiffrer aussi le disque temporaire et les caches » → encryption at host. « Chiffrement dans l’OS avec BitLocker + Key Vault » → ADE."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : EBS chiffré avec KMS ≈ SSE + CMK ; Key Vault ≈ KMS (mais aussi secrets/certificats). Encryption at host n’a pas d’équivalent direct, EBS encryption couvrant déjà instance store sur Nitro. ADE (BitLocker dans l’OS) n’a pas d’équivalent AWS."
+        },
+        {
+          "h": "Snapshots et images",
+          "html": "<ul><li><strong>Snapshot</strong> : copie en lecture seule d’un disque à un instant donné (crash-consistent). Sert à sauvegarder avant un changement, ou à créer un nouveau disque (<code>az snapshot create</code>, puis <code>az disk create --source</code>). Peut être copié dans une autre région.</li><li><strong>Image</strong> : modèle de VM pour en créer d’autres. Pour la généraliser : Windows <code>sysprep</code>, Linux <code>waagent -deprovision</code>, puis Capture. Une VM <em>spécialisée</em> garde ses identités.</li><li><strong>Azure Compute Gallery</strong> : dépôt d’images versionnées, répliquées dans plusieurs régions, partageables entre abonnements/tenants avec RBAC. Une <em>image definition</em> contient des <em>image versions</em>.</li></ul>"
+        },
+        {
+          "h": "Redeploy, diagnostics, run command",
+          "html": "<ul><li><strong>Redeploy</strong> : migre la VM vers un nouvel hôte (maintenance, problème RDP/SSH inexpliqué). Le disque temporaire est <strong>perdu</strong>, l’IP dynamique peut changer.</li><li><strong>Boot diagnostics</strong> : capture d’écran et journal série pour comprendre un échec de démarrage (stockage managé par défaut).</li><li><strong>Run command</strong> : exécute un script (PowerShell, shell) dans la VM via l’agent, sans connexion réseau directe ; utile quand RDP/SSH est cassé (<code>az vm run-command invoke</code>).</li><li><strong>Gérer la configuration</strong> (Azure Automanage Machine Configuration, en aperçu selon les fonctions) : audit et application d’une configuration souhaitée (DSC) sur les VM.</li></ul>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « Tu ne peux plus te connecter en RDP à la VM et le NSG est correct » → <strong>Redeploy</strong> (ou reset password). « La VM ne démarre pas, tu veux voir l’écran » → <strong>Boot diagnostics</strong>. « Exécuter un script sans connexion RDP » → <strong>Run command</strong>."
+        }
+      ],
+      "awsBridge": "EC2 → changer de type d’instance (stop/modify/start) ≈ resize (Azure demande parfois la désallocation selon le cluster). AMI ≈ image / Compute Gallery ; snapshot EBS ≈ snapshot de disque managé ; copie inter-région ≈ réplication de gallery ; Resource Mover ≈ migrations manuelles ou AWS Application Migration (approximatif) ; SSM Run Command ≈ Run command ; console de sortie système ≈ boot diagnostics ; KMS ≈ Key Vault/CMK. Le chiffrement au repos est automatique des deux côtés.",
+      "keyPoints": [
+        "Redimensionner redémarre la VM ; si la taille manque sur le cluster : désallouer, redimensionner, démarrer",
+        "Le disque temporaire est perdu au redimensionnement et au redeploy",
+        "RG/abonnement : Move resources ; région : Azure Resource Mover",
+        "SSE est actif par défaut ; ADE (BitLocker/DM-Crypt + Key Vault) et encryption at host sont optionnels",
+        "CMK : Disk Encryption Set pointant une clé Key Vault ; ADE exige un Key Vault dans la même région",
+        "Snapshot = copie d’un disque ; image = modèle de VM ; Compute Gallery = images versionnées et répliquées",
+        "Redeploy (nouvel hôte), boot diagnostics (écran/série), run command (script sans réseau)"
+      ],
+      "glossary": [
+        {
+          "term": "SSE",
+          "def": "Server-side encryption : chiffrement des disques managés au repos, par défaut."
+        },
+        {
+          "term": "ADE",
+          "def": "Azure Disk Encryption : BitLocker/DM-Crypt dans la VM avec Key Vault."
+        },
+        {
+          "term": "Disk Encryption Set",
+          "def": "Ressource liant des disques à une clé CMK de Key Vault."
+        },
+        {
+          "term": "Encryption at host",
+          "def": "Chiffrement de bout en bout dès l’hôte, y compris disque temporaire."
+        },
+        {
+          "term": "Snapshot",
+          "def": "Copie en lecture seule d’un disque à un instant donné."
+        },
+        {
+          "term": "Azure Compute Gallery",
+          "def": "Dépôt d’images versionnées et répliquées."
+        },
+        {
+          "term": "Azure Resource Mover",
+          "def": "Service de déplacement de ressources entre régions."
+        }
+      ],
+      "lab": {
+        "title": "Redimensionner, snapshot et run command (inspiré LAB_08)",
+        "goal": "Pratiquer resize, snapshot, run command et boot diagnostics sur la VM de la leçon précédente.",
+        "cost": "~0,10 € si supprimé dans l’heure",
+        "steps": [
+          "Portail : VM → Size : lis la liste des tailles disponibles, redimensionne vers B2ms (redémarrage).",
+          "Écris un fichier sur le disque temporaire, redimensionne vers une autre taille, vérifie qu’il a disparu.",
+          "Crée un snapshot du disque OS puis un disque à partir de ce snapshot.",
+          "Exécute un script via Run command, ouvre Boot diagnostics.",
+          "Active encryption at host (si fonctionnalité activée sur l’abonnement) ou consulte l’onglet Disks → Encryption."
+        ],
+        "cli": "az vm list-vm-resize-options -g rg-lab08 -n vm1 -o table\naz vm resize -g rg-lab08 -n vm1 --size Standard_B2ms\nOSDISK=$(az vm show -g rg-lab08 -n vm1 --query storageProfile.osDisk.managedDisk.id -o tsv)\naz snapshot create -g rg-lab08 -n snap1 --source $OSDISK\naz vm run-command invoke -g rg-lab08 -n vm1 --command-id RunShellScript --scripts 'hostname; df -h'\n# PowerShell\nUpdate-AzVM -ResourceGroupName rg-lab08 -VM $vm",
+        "cleanup": "az group delete -n rg-lab08 --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_08-Manage_Virtual_Machines.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Chiffrement des disques managés",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/disk-encryption-overview"
+        },
+        {
+          "t": "Microsoft Learn — Azure Disk Encryption",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/disk-encryption"
+        },
+        {
+          "t": "Microsoft Learn — Azure Compute Gallery",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-machines/azure-compute-gallery"
+        },
+        {
+          "t": "Microsoft Learn — Azure Resource Mover",
+          "u": "https://learn.microsoft.com/fr-fr/azure/resource-mover/overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Si la taille voulue n’est pas dispo sur le cluster, que faire ?",
+          "a": "Désallouer la VM, redimensionner, redémarrer."
+        },
+        {
+          "q": "Que perd-on lors d’un resize ou redeploy ?",
+          "a": "Le contenu du disque temporaire."
+        },
+        {
+          "q": "Outil pour déplacer une VM vers une autre région ?",
+          "a": "Azure Resource Mover."
+        },
+        {
+          "q": "Outil pour déplacer vers un autre RG ou abonnement ?",
+          "a": "Move resources (az resource move)."
+        },
+        {
+          "q": "Chiffrement activé par défaut sur les disques managés ?",
+          "a": "SSE avec clés gérées par la plateforme."
+        },
+        {
+          "q": "ADE s’appuie sur quoi ?",
+          "a": "BitLocker (Windows) / DM-Crypt (Linux) et Azure Key Vault."
+        },
+        {
+          "q": "Quelle ressource permet une CMK sur des disques ?",
+          "a": "Disk Encryption Set."
+        },
+        {
+          "q": "Encryption at host chiffre en plus de SSE quoi ?",
+          "a": "Le disque temporaire et les caches, de bout en bout."
+        },
+        {
+          "q": "Snapshot vs image ?",
+          "a": "Snapshot = copie d’un disque ; image = modèle pour créer des VM."
+        },
+        {
+          "q": "Rôle d’Azure Compute Gallery ?",
+          "a": "Stocker, versionner et répliquer des images, avec partage RBAC."
+        },
+        {
+          "q": "RDP cassé, NSG correct : action ?",
+          "a": "Redeploy la VM (ou reset password)."
+        },
+        {
+          "q": "Exécuter un script dans la VM sans RDP/SSH ?",
+          "a": "Run command."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-04-q1",
+          "type": "single",
+          "q": "Tu veux redimensionner une VM vers une taille indisponible sur son cluster actuel. Que dois-tu faire ?",
+          "choices": [
+            "Redimensionner à chaud directement",
+            "Désallouer la VM, redimensionner, puis démarrer",
+            "Supprimer la VM",
+            "Passer par Resource Mover"
+          ],
+          "answer": 1,
+          "explain": "La désallocation libère le cluster et permet de choisir une taille d’un autre cluster. Le redimensionnement à chaud échoue ; supprimer est excessif ; Resource Mover sert aux changements de région."
+        },
+        {
+          "id": "cp-04-q2",
+          "type": "single",
+          "q": "Your company needs to move a VM and its resources to a different Azure region. Which service should you use?",
+          "choices": [
+            "Move resources between resource groups",
+            "Azure Resource Mover",
+            "Azure Backup",
+            "Azure Policy"
+          ],
+          "answer": 1,
+          "explain": "Resource Mover déplace des ressources entre régions. Move resources garde la même région ; Backup et Policy n’ont pas ce rôle."
+        },
+        {
+          "id": "cp-04-q3",
+          "type": "single",
+          "q": "Les disques managés doivent être chiffrés avec une clé que tu contrôles dans Key Vault, sur plusieurs disques. Que crées-tu ?",
+          "choices": [
+            "Un Disk Encryption Set",
+            "Un snapshot",
+            "Une Compute Gallery",
+            "Une règle NSG"
+          ],
+          "answer": 0,
+          "explain": "Le Disk Encryption Set référence la clé Key Vault et s’associe aux disques (CMK). Les autres ressources ne gèrent pas de clés."
+        },
+        {
+          "id": "cp-04-q4",
+          "type": "single",
+          "q": "Tu veux un chiffrement BitLocker dans l’OS Windows avec des clés dans Key Vault. Quelle fonction ?",
+          "choices": [
+            "SSE par défaut",
+            "Azure Disk Encryption",
+            "Encryption at host",
+            "Resource lock"
+          ],
+          "answer": 1,
+          "explain": "ADE utilise BitLocker/DM-Crypt avec Key Vault. SSE et encryption at host chiffrent hors de l’OS ; un lock n’est pas du chiffrement."
+        },
+        {
+          "id": "cp-04-q5",
+          "type": "single",
+          "q": "Tu ne peux plus te connecter en RDP à une VM, les règles NSG sont correctes et un redémarrage n’aide pas. Quelle action ?",
+          "choices": [
+            "Redeploy la VM",
+            "Agrandir le disque OS",
+            "Changer la région",
+            "Créer un snapshot"
+          ],
+          "answer": 0,
+          "explain": "Redeploy migre la VM vers un nouvel hôte et règle souvent les problèmes de connexion. Le disque, la région et le snapshot n’adressent pas la cause."
+        },
+        {
+          "id": "cp-04-q6",
+          "type": "multi",
+          "q": "Que perd-on ou que peut-il se passer lors d’un redeploy ? (Choisis 2 réponses)",
+          "choices": [
+            "Le contenu du disque temporaire",
+            "Une IP publique dynamique peut changer",
+            "Le disque OS",
+            "Les disques de données"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Le disque temporaire est vidé et l’IP dynamique peut changer. Disques OS et de données persistent."
+        },
+        {
+          "id": "cp-04-q7",
+          "type": "multi",
+          "q": "Quelles propositions sont vraies pour Azure Disk Encryption ? (Choisis 2 réponses)",
+          "choices": [
+            "Il utilise un Key Vault",
+            "Le Key Vault doit être dans la même région que la VM",
+            "Il est activé par défaut sur toutes les VM",
+            "Il remplace SSE"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "ADE exige un Key Vault dans la même région. Il n’est pas activé par défaut, et SSE reste actif en plus."
+        },
+        {
+          "id": "cp-04-q8",
+          "type": "yesno",
+          "q": "Tu gères des images de VM pour plusieurs régions. Indique si chaque énoncé est vrai.",
+          "statements": [
+            "Azure Compute Gallery peut répliquer des images dans plusieurs régions",
+            "Un snapshot est un modèle pour créer des VM généralisées",
+            "Une image doit être généralisée (sysprep/deprovision) pour être réutilisable comme modèle"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "La Gallery réplique les versions d’images. Un snapshot est une copie de disque, pas un modèle généralisé. La généralisation est nécessaire pour un modèle générique."
+        },
+        {
+          "id": "cp-04-q9",
+          "type": "order",
+          "q": "Dans quel ordre redimensionner une VM vers une taille d’un autre cluster ?",
+          "items": [
+            "Désallouer la VM",
+            "Redimensionner la VM",
+            "Démarrer la VM",
+            "Vérifier le contenu du disque temporaire"
+          ],
+          "explain": "On désalloue, on redimensionne, on démarre, puis on constate que le disque temporaire est vidé."
+        }
+      ]
+    },
+    {
+      "id": "cp-05",
+      "title": "Conteneurs : ACR, ACI, Container Apps",
+      "minutes": 30,
+      "hook": "Une image de conteneur, c’est la recette plus tous les ingrédients pré-pesés dans une boîte scellée ; un conteneur, c’est le plat en train d’être cuisiné à partir de cette boîte. Le registre (ACR) est l’entrepôt des boîtes ; ACI te prête une cuisinière à la minute ; Container Apps est un restaurant entier qui ouvre plus de cuisines quand la salle se remplit, et ferme quand il n’y a personne.",
+      "objectives": [
+        "Expliquer image vs conteneur en quelques phrases",
+        "Choisir un SKU d’Azure Container Registry et connaître l’authentification",
+        "Déployer un container group ACI (CPU, mémoire, restart policy)",
+        "Comprendre environnement, révisions et scaling (HTTP, KEDA, scale to zero) dans Container Apps",
+        "Choisir entre ACI, Container Apps et App Service ; situer AKS"
+      ],
+      "sections": [
+        {
+          "h": "Image et conteneur en 3 phrases",
+          "html": "<p>Une <strong>image</strong> est un paquet figé et versionné contenant ton application et ses dépendances (système minimal compris). Un <strong>conteneur</strong> est une instance en cours d’exécution de cette image, isolée mais partageant le noyau de l’hôte (donc bien plus léger qu’une VM). Une image se construit une fois (<code>docker build</code>) et se déploie partout, de manière identique.</p>"
+        },
+        {
+          "h": "Azure Container Registry (ACR)",
+          "html": "<p>ACR est un registre Docker/OCI privé et managé pour stocker tes images (<code>monregistre.azurecr.io/app:1.0</code>). Le nom est <strong>unique globalement</strong> (5-50 caractères alphanumériques).</p><table><thead><tr><th>SKU</th><th>À retenir</th></tr></thead><tbody><tr><td><strong>Basic</strong></td><td>Dev/test, stockage et débit limités</td></tr><tr><td><strong>Standard</strong></td><td>Production courante, plus de stockage et débit</td></tr><tr><td><strong>Premium</strong></td><td>Le plus de débit/stockage ; <strong>géo-réplication</strong>, private link/endpoints, zone redundancy, content trust, clés CMK</td></tr></tbody></table><p><strong>Authentification</strong> : <em>admin user</em> (login/mot de passe partagé, désactivé par défaut, à éviter), <strong>identité Entra ID</strong> (utilisateur, service principal ou <strong>managed identity</strong> avec les rôles <code>AcrPull</code> / <code>AcrPush</code>), tokens limités à un dépôt.</p><pre>az acr create -g rg-lab -n coachacr$RANDOM --sku Basic\naz acr build -r &lt;registre&gt; -t app:1.0 .   # build dans le cloud\naz acr login -n &lt;registre&gt;</pre>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : géo-réplication = <strong>Premium</strong> uniquement. Pour qu’un service (ACI, Container Apps, App Service) tire une image sans mot de passe : <strong>managed identity + rôle AcrPull</strong>, pas l’admin user."
+        },
+        {
+          "h": "Azure Container Instances (ACI)",
+          "html": "<p><strong>ACI</strong> exécute un ou plusieurs conteneurs <em>sans gérer de serveur ni d’orchestrateur</em>, facturé à la seconde (CPU/mémoire). Démarrage en secondes.</p><ul><li><strong>Container group</strong> : unité de déploiement ; ses conteneurs partagent hôte, réseau (même IP, ports) et volumes (comme un pod).</li><li><strong>Ressources</strong> : tu demandes CPU et mémoire par conteneur ; la somme est celle du groupe, limitée par la région.</li><li><strong>Restart policy</strong> : <code>Always</code> (défaut, service permanent), <code>OnFailure</code>, <code>Never</code> (tâche ponctuelle : le groupe s’arrête et la facturation aussi).</li><li><strong>OS</strong> : Linux ou Windows (un groupe = un seul OS).</li><li>IP publique avec label DNS, ou VNet (subnet délégué). Volumes : Azure Files, emptyDir, secret.</li></ul><pre>az container create -g rg-lab -n aci1 --image mcr.microsoft.com/azuredocs/aci-helloworld --dns-name-label coach$RANDOM --ports 80 --cpu 1 --memory 1.5 --restart-policy Always</pre>"
+        },
+        {
+          "h": "Azure Container Apps",
+          "html": "<p><strong>Container Apps</strong> exécute des conteneurs sans gérer Kubernetes (il tourne dessus mais tu ne le vois pas). Concepts :</p><ul><li><strong>Environnement</strong> : frontière commune (réseau, journaux) d’une ou plusieurs apps ; peut être intégré à un VNet.</li><li><strong>Révisions</strong> : un snapshot immuable de la configuration de l’app. Un changement de template crée une nouvelle révision ; le trafic peut être réparti entre révisions (blue/green, tests A/B).</li><li><strong>Scaling</strong> : règles <strong>HTTP</strong> (requêtes concurrentes), TCP ou <strong>KEDA</strong> (files Service Bus, Event Hubs, Storage Queue, CPU/mémoire, cron…). Minimum de réplicas <strong>0 = scale to zero</strong> (aucun coût de calcul actif, démarrage à froid). Maximum configurable.</li><li><strong>Ingress</strong> : externe (Internet) ou interne (environnement) ; HTTPS automatique. Plans Consumption (par usage) et Dedicated (workload profiles).</li><li>Intégrations : Dapr, jobs, identités managées, secrets.</li></ul><pre>az containerapp env create -g rg-lab -n env1 -l westeurope\naz containerapp create -g rg-lab -n app1 --environment env1 --image mcr.microsoft.com/k8se/quickstart:latest --target-port 80 --ingress external --min-replicas 0 --max-replicas 5</pre>"
+        },
+        {
+          "h": "Schéma : révisions et scale to zero",
+          "caption": "Chaque changement de template crée une révision ; le trafic se répartit et les réplicas suivent la charge, y compris jusqu’à zéro.",
+          "svg": "<svg viewBox='0 0 680 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Trafic réparti entre deux révisions dont les réplicas varient de 0 à plusieurs selon les requêtes HTTP'><rect class='box2' x='20' y='95' width='110' height='60' rx='8'/><text class='t tc' x='75' y='130'>Ingress</text><rect class='box cp' x='230' y='25' width='200' height='80' rx='8'/><text class='t tb tc' x='330' y='50'>Révision 1 (80 %)</text><text class='ts tc' x='330' y='74'>réplicas : 0 à 5</text><text class='ts tc' x='330' y='92'>règle HTTP : 10 req/réplica</text><rect class='box cp' x='230' y='145' width='200' height='80' rx='8'/><text class='t tb tc' x='330' y='170'>Révision 2 (20 %)</text><text class='ts tc' x='330' y='194'>réplicas : 0 à 5</text><text class='ts tc' x='330' y='212'>nouvelle image</text><line class='arrow' x1='130' y1='115' x2='228' y2='70' marker-end='url(#arr)'/><line class='arrow' x1='130' y1='135' x2='228' y2='185' marker-end='url(#arr)'/><rect class='box warn' x='500' y='85' width='160' height='80' rx='8'/><text class='t tb tc' x='580' y='115'>Pas de trafic</text><text class='t tc' x='580' y='138'>0 réplica</text><text class='ts tc' x='580' y='156'>coût de calcul nul</text><line class='dash' x1='430' y1='65' x2='498' y2='115'/></svg>"
+        },
+        {
+          "h": "Schéma : ACR et les trois cibles",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Un registre ACR alimente ACI, Container Apps, App Service et AKS ; arbre de choix selon le besoin'><rect class='box2 cp' x='20' y='110' width='150' height='80' rx='8'/><text class='t tb tc' x='95' y='145'>ACR</text><text class='ts tc' x='95' y='168'>images privées</text><rect class='box' x='260' y='20' width='200' height='60' rx='8'/><text class='t tb tc' x='360' y='46'>ACI</text><text class='ts tc' x='360' y='66'>tâche simple, à la seconde</text><rect class='box ok' x='260' y='110' width='200' height='80' rx='8'/><text class='t tb tc' x='360' y='138'>Container Apps</text><text class='ts tc' x='360' y='158'>microservices, scale to zero</text><text class='ts tc' x='360' y='176'>révisions, HTTP/KEDA</text><rect class='box' x='260' y='220' width='200' height='60' rx='8'/><text class='t tb tc' x='360' y='246'>AKS</text><text class='ts tc' x='360' y='266'>Kubernetes complet</text><line class='arrow' x1='170' y1='135' x2='258' y2='55' marker-end='url(#arr)'/><line class='arrow' x1='170' y1='150' x2='258' y2='150' marker-end='url(#arr)'/><line class='arrow' x1='170' y1='165' x2='258' y2='245' marker-end='url(#arr)'/><text class='ts' x='490' y='55'>Pas d’orchestration, burst</text><text class='ts' x='490' y='150'>Mise à l’échelle auto sans K8s</text><text class='ts' x='490' y='250'>Contrôle total du cluster</text></svg>",
+          "caption": "Du plus simple (ACI) au plus puissant (AKS) ; Container Apps est le bon milieu pour la plupart des apps web/API en conteneurs."
+        },
+        {
+          "h": "Quand choisir quoi",
+          "html": "<table><thead><tr><th>Besoin</th><th>Choix</th></tr></thead><tbody><tr><td>Stocker des images privées</td><td>ACR</td></tr><tr><td>Lancer vite un conteneur isolé, tâche batch, test</td><td>ACI</td></tr><tr><td>API / microservices avec autoscale, scale to zero, révisions</td><td>Container Apps</td></tr><tr><td>Site web classique, PaaS, slots, domaine personnalisé</td><td>App Service (cp-06), éventuellement en conteneur</td></tr><tr><td>Contrôle complet de Kubernetes</td><td>AKS (hors périmètre détaillé AZ-104)</td></tr></tbody></table>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : ACI n’a <strong>pas d’autoscale natif</strong> ni de révisions ; « scale to zero + règles KEDA » = <strong>Container Apps</strong>. Un container group ACI n’a qu’un seul OS et une seule IP partagée par tous ses conteneurs."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : ACR ≈ ECR ; ACI ≈ Fargate (tâche seule, sans cluster) ; Container Apps ≈ ECS sur Fargate + autoscaling, ou App Runner (plus proche) ; AKS ≈ EKS ; App Service conteneur ≈ Elastic Beanstalk Docker. Un container group ≈ une task ECS avec plusieurs conteneurs."
+        }
+      ],
+      "awsBridge": "ECR → ACR (SKU Basic/Standard/Premium ; réplication inter-régions = Premium) ; Fargate → ACI (à la tâche) ou Container Apps (service avec autoscale) ; App Runner → Container Apps ; ECS/EKS → AKS. Rôle IAM pour ECR pull → managed identity + AcrPull. Scale to zero natif dans Container Apps, absent d’ECS standard.",
+      "keyPoints": [
+        "Image = paquet figé ; conteneur = instance en exécution de cette image",
+        "ACR : Basic, Standard, Premium ; géo-réplication, private endpoints = Premium ; préférer identités (AcrPull) à l’admin user",
+        "ACI : container group (réseau/volumes partagés), CPU/mémoire, restart policy Always/OnFailure/Never, Linux ou Windows",
+        "Container Apps : environnement, révisions immuables, scaling HTTP/TCP/KEDA, scale to zero",
+        "ACI = tâche simple ; Container Apps = apps/microservices avec autoscale ; AKS = Kubernetes complet",
+        "Facturation ACI à la seconde ; Container Apps selon plan Consumption ou Dedicated"
+      ],
+      "glossary": [
+        {
+          "term": "Image",
+          "def": "Paquet figé et versionné contenant application et dépendances."
+        },
+        {
+          "term": "ACR",
+          "def": "Azure Container Registry : registre privé d’images."
+        },
+        {
+          "term": "Container group",
+          "def": "Ensemble de conteneurs ACI partageant hôte et réseau."
+        },
+        {
+          "term": "Restart policy",
+          "def": "Comportement de redémarrage d’un container group : Always, OnFailure, Never."
+        },
+        {
+          "term": "Révision",
+          "def": "Version immuable de la configuration d’une container app."
+        },
+        {
+          "term": "KEDA",
+          "def": "Kubernetes Event-Driven Autoscaling : mise à l’échelle selon événements."
+        },
+        {
+          "term": "Scale to zero",
+          "def": "Réduire à 0 réplica quand il n’y a pas de trafic."
+        }
+      ],
+      "lab": {
+        "title": "ACI et Container Apps (inspiré LAB_09b et LAB_09c)",
+        "goal": "Déployer un conteneur ACI, puis une Container App avec scaling HTTP, tester une nouvelle révision.",
+        "cost": "~0,10 € si supprimé dans l’heure ; Container Apps Consumption a un quota gratuit mensuel",
+        "steps": [
+          "Portail : Container instances → Create, image mcr.microsoft.com/azuredocs/aci-helloworld, DNS label, port 80 ; ouvre le FQDN.",
+          "Observe CPU/mémoire demandés et la restart policy ; consulte Logs.",
+          "Crée un environnement Container Apps et une app avec l’image quickstart, ingress externe.",
+          "Règles de scale : min 0, max 5, HTTP concurrent requests 10. Observe le passage à zéro puis le démarrage à froid.",
+          "Modifie une variable d’environnement : une nouvelle révision est créée, répartis le trafic 50/50."
+        ],
+        "cli": "az group create -n rg-lab09 -l westeurope\naz container create -g rg-lab09 -n aci1 --image mcr.microsoft.com/azuredocs/aci-helloworld --dns-name-label coachaci$RANDOM --ports 80 --cpu 1 --memory 1.5\naz containerapp env create -g rg-lab09 -n env1 -l westeurope\naz containerapp create -g rg-lab09 -n app1 --environment env1 --image mcr.microsoft.com/k8se/quickstart:latest --target-port 80 --ingress external --min-replicas 0 --max-replicas 5\naz containerapp revision list -g rg-lab09 -n app1 -o table",
+        "cleanup": "az group delete -n rg-lab09 --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_09c-Implement-Azure-Container-Apps.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Azure Container Registry",
+          "u": "https://learn.microsoft.com/fr-fr/azure/container-registry/container-registry-intro"
+        },
+        {
+          "t": "Microsoft Learn — Azure Container Instances",
+          "u": "https://learn.microsoft.com/fr-fr/azure/container-instances/container-instances-overview"
+        },
+        {
+          "t": "Microsoft Learn — Azure Container Apps",
+          "u": "https://learn.microsoft.com/fr-fr/azure/container-apps/overview"
+        },
+        {
+          "t": "Microsoft Learn — Mise à l’échelle dans Container Apps",
+          "u": "https://learn.microsoft.com/fr-fr/azure/container-apps/scale-app"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Image vs conteneur ?",
+          "a": "Image = paquet figé ; conteneur = instance en exécution."
+        },
+        {
+          "q": "SKU d’ACR ?",
+          "a": "Basic, Standard, Premium."
+        },
+        {
+          "q": "SKU requis pour la géo-réplication ACR ?",
+          "a": "Premium."
+        },
+        {
+          "q": "Rôles ACR pour tirer / pousser une image ?",
+          "a": "AcrPull / AcrPush."
+        },
+        {
+          "q": "Pourquoi éviter l’admin user d’ACR ?",
+          "a": "Identifiant partagé et mot de passe : préférer les identités Entra ID."
+        },
+        {
+          "q": "Qu’est-ce qu’un container group ACI ?",
+          "a": "Ensemble de conteneurs partageant hôte, réseau et volumes."
+        },
+        {
+          "q": "Restart policies ACI ?",
+          "a": "Always, OnFailure, Never."
+        },
+        {
+          "q": "OS supportés par ACI ?",
+          "a": "Linux et Windows (un seul OS par groupe)."
+        },
+        {
+          "q": "Qu’est-ce qu’une révision Container Apps ?",
+          "a": "Un snapshot immuable de la configuration de l’app."
+        },
+        {
+          "q": "Types de règles de scale Container Apps ?",
+          "a": "HTTP, TCP, et personnalisées (KEDA)."
+        },
+        {
+          "q": "Scale to zero : comment ?",
+          "a": "Régler le nombre minimal de réplicas à 0."
+        },
+        {
+          "q": "Équivalent AWS d’ACI ?",
+          "a": "AWS Fargate (tâche sans cluster)."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-05-q1",
+          "type": "single",
+          "q": "Your company needs a private container registry with geo-replication to several regions. Which ACR SKU is the minimum?",
+          "choices": [
+            "Basic",
+            "Standard",
+            "Premium",
+            "Free"
+          ],
+          "answer": 2,
+          "explain": "La géo-réplication est réservée au SKU Premium. Basic et Standard ne l’offrent pas ; il n’y a pas de SKU Free."
+        },
+        {
+          "id": "cp-05-q2",
+          "type": "single",
+          "q": "Tu veux exécuter une tâche batch dans un conteneur, sans serveur ni orchestrateur, avec arrêt de la facturation à la fin. Quelle solution ?",
+          "choices": [
+            "AKS",
+            "Azure Container Instances avec restart policy Never",
+            "App Service Premium",
+            "Une VM F-series"
+          ],
+          "answer": 1,
+          "explain": "ACI avec restart policy Never exécute une tâche puis s’arrête (facturation à la seconde). AKS et la VM demandent de la gestion ; App Service est facturé en continu."
+        },
+        {
+          "id": "cp-05-q3",
+          "type": "single",
+          "q": "Une API en conteneur doit passer à 0 réplica sans trafic et monter selon les requêtes HTTP. Quel service ?",
+          "choices": [
+            "Azure Container Instances",
+            "Azure Container Apps",
+            "Azure Container Registry",
+            "Availability set"
+          ],
+          "answer": 1,
+          "explain": "Container Apps supporte le scale to zero et les règles HTTP/KEDA. ACI n’a pas d’autoscale ; ACR stocke seulement des images."
+        },
+        {
+          "id": "cp-05-q4",
+          "type": "single",
+          "q": "Une Container App doit tirer ses images d’ACR sans stocker de mot de passe. Que fais-tu ?",
+          "choices": [
+            "Activer l’admin user et copier le mot de passe",
+            "Donner à la managed identity de l’app le rôle AcrPull sur le registre",
+            "Rendre le registre public",
+            "Utiliser le rôle Owner"
+          ],
+          "answer": 1,
+          "explain": "Managed identity + AcrPull est la méthode sans secret, au moindre privilège. L’admin user est un secret partagé, un registre public expose les images, Owner donne trop de droits."
+        },
+        {
+          "id": "cp-05-q5",
+          "type": "single",
+          "q": "Dans un container group ACI, comment les conteneurs communiquent-ils entre eux ?",
+          "choices": [
+            "Via une IP différente par conteneur",
+            "Via localhost : ils partagent le même réseau",
+            "Via Azure Firewall",
+            "Ils ne peuvent pas communiquer"
+          ],
+          "answer": 1,
+          "explain": "Les conteneurs d’un groupe partagent IP et ports, donc localhost. Pas d’IP par conteneur ; pas besoin de pare-feu."
+        },
+        {
+          "id": "cp-05-q6",
+          "type": "multi",
+          "q": "Quelles affirmations sur Azure Container Apps sont vraies ? (Choisis 2 réponses)",
+          "choices": [
+            "Une nouvelle révision est créée à chaque changement de template",
+            "Le trafic peut être réparti entre plusieurs révisions",
+            "Elle exige que tu administres les nœuds Kubernetes",
+            "Elle ne supporte pas de scale par événements"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Révisions et répartition du trafic sont natifs. Les nœuds Kubernetes sont gérés par Azure ; KEDA permet le scale par événements."
+        },
+        {
+          "id": "cp-05-q7",
+          "type": "multi",
+          "q": "Quelles fonctions ne sont disponibles qu’avec ACR Premium ? (Choisis 2 réponses)",
+          "choices": [
+            "Géo-réplication",
+            "Private endpoints",
+            "Push d’images",
+            "Authentification Entra ID"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Géo-réplication et private link sont Premium. Push et Entra ID existent dans tous les SKU."
+        },
+        {
+          "id": "cp-05-q8",
+          "type": "yesno",
+          "q": "Tu hésites entre services de conteneurs. Indique si chaque énoncé est vrai.",
+          "statements": [
+            "ACI facture à la seconde le CPU et la mémoire",
+            "ACI propose l’autoscale par règles KEDA",
+            "Un container group ACI peut mélanger conteneurs Linux et Windows"
+          ],
+          "answer": [
+            true,
+            false,
+            false
+          ],
+          "explain": "La facturation ACI est à la seconde. Pas d’autoscale KEDA dans ACI (c’est Container Apps). Un groupe n’a qu’un OS."
+        },
+        {
+          "id": "cp-05-q9",
+          "type": "order",
+          "q": "Dans quel ordre déployer une application conteneurisée depuis un registre privé ?",
+          "items": [
+            "Créer l’ACR",
+            "Construire et pousser l’image",
+            "Donner AcrPull à l’identité du service",
+            "Créer la Container App avec l’image"
+          ],
+          "explain": "Le registre d’abord, puis l’image, puis le droit de lecture, puis le service qui la consomme."
+        }
+      ]
+    },
+    {
+      "id": "cp-06",
+      "title": "Azure App Service",
+      "minutes": 35,
+      "hook": "App Service, c’est un centre commercial : tu loues un local (le plan), plus ou moins grand et équipé, et tu y installes une ou plusieurs boutiques (les apps) sans t’occuper de la plomberie ni de l’électricité. Plus le loyer est cher, plus tu débloques d’équipements : réserve (slots), caisses supplémentaires automatiques (autoscale), accès privé.",
+      "objectives": [
+        "Choisir un tier d’App Service plan et dire ce qu’il débloque",
+        "Distinguer scale up et scale out",
+        "Utiliser les deployment slots, le swap et les slot settings",
+        "Configurer domaine personnalisé, certificat TLS, sauvegarde",
+        "Choisir les paramètres réseau (VNet integration, private endpoint, restrictions d’accès) et la méthode de déploiement"
+      ],
+      "sections": [
+        {
+          "h": "App Service et App Service plan",
+          "html": "<p><strong>Azure App Service</strong> héberge des apps web, API et mobiles (.NET, Java, Node.js, Python, PHP, ou conteneur) en PaaS : pas d’OS à patcher. Les apps s’exécutent dans un <strong>App Service plan</strong> qui définit la région, l’OS (Windows/Linux), la taille et le tier. <strong>Plusieurs apps peuvent partager un plan</strong> (et son coût) ; on paie le plan, pas les apps.</p>"
+        },
+        {
+          "h": "Les tiers et ce qu’ils débloquent",
+          "html": "<table><thead><tr><th>Tier</th><th>À retenir</th></tr></thead><tbody><tr><td><strong>Free (F1)</strong> / <strong>Shared (D1)</strong></td><td>Dev/test, CPU partagé avec quotas, pas de scale out, pas de domaine personnalisé SSL (Free : domaine azurewebsites.net seul ; Shared : domaine perso sans TLS)</td></tr><tr><td><strong>Basic (B)</strong></td><td>Machines dédiées, scale out manuel (jusqu’à 3), <strong>domaine personnalisé + TLS</strong>, sauvegardes (slot de production seulement), VNet integration, private endpoint ; pas de slots ni d’autoscale</td></tr><tr><td><strong>Standard (S)</strong></td><td><strong>Deployment slots</strong> (5), <strong>autoscale</strong>, sauvegardes (tous slots), Traffic Manager, jusqu’à 10 instances</td></tr><tr><td><strong>Premium (v3 / v4)</strong></td><td>Plus de slots (20), plus d’instances (jusqu’à 30 en v2/v3/v4), meilleures performances, zone redundancy ; VNet integration et private endpoints sont aussi disponibles sur les tiers inférieurs (voir ci-dessous)</td></tr><tr><td><strong>Isolated (v2)</strong></td><td>App Service Environment : environnement dédié dans ton VNet, isolation maximale</td></tr></tbody></table><p>Les valeurs exactes évoluent : retiens l’ordre. Domaine perso dès Basic ; slots et autoscale dès Standard ; isolation réseau complète en Isolated.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « quel est le tier <strong>minimum</strong> pour des deployment slots ? » → <strong>Standard</strong>. « Autoscale ? » → <strong>Standard</strong>. « Domaine personnalisé avec TLS ? » → <strong>Basic</strong>. « Free et Shared » n’ont pas de scale out ni de slots. Si on vous demande le tier le moins cher, éliminez ceux qui ne débloquent pas la fonction demandée."
+        },
+        {
+          "h": "Scale up vs scale out",
+          "html": "<ul><li><strong>Scale up</strong> (vertical) : changer de tier/taille du plan (plus de CPU, RAM, fonctions). Redémarre les instances brièvement.</li><li><strong>Scale out</strong> (horizontal) : plus d’<strong>instances</strong> du plan. Manuel (Basic) ou <strong>autoscale</strong> par règles métriques/planifiées (Standard+). Toutes les apps du plan sont multipliées.</li></ul><pre>az appservice plan create -g rg-lab -n plan1 --sku S1 --is-linux\naz appservice plan update -g rg-lab -n plan1 --number-of-workers 3   # scale out\naz appservice plan update -g rg-lab -n plan1 --sku P1V3              # scale up</pre>"
+        },
+        {
+          "h": "Schéma : scale up vs scale out et échelle des tiers",
+          "caption": "Scale up monte sur l’échelle des tiers ; scale out multiplie les instances du plan.",
+          "svg": "<svg viewBox='0 0 680 245' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Escalier des tiers Free Shared Basic Standard Premium Isolated et scale out avec trois instances'><rect class='box' x='20' y='170' width='90' height='40' rx='6'/><text class='ts tc' x='65' y='195'>Free/Shared</text><rect class='box' x='115' y='140' width='90' height='70' rx='6'/><text class='ts tc' x='160' y='165'>Basic</text><text class='ts tc' x='160' y='185'>domaine+TLS</text><rect class='box ok' x='210' y='110' width='100' height='100' rx='6'/><text class='ts tc' x='260' y='135'>Standard</text><text class='ts tc' x='260' y='155'>slots, autoscale</text><text class='ts tc' x='260' y='173'>Basic+ : backup</text><rect class='box ok' x='315' y='80' width='100' height='130' rx='6'/><text class='ts tc' x='365' y='105'>Premium</text><text class='ts tc' x='365' y='125'>+ slots, + inst.</text><text class='ts tc' x='365' y='143'>30 inst. max</text><rect class='box warn' x='420' y='50' width='100' height='160' rx='6'/><text class='ts tc' x='470' y='80'>Isolated</text><text class='ts tc' x='470' y='100'>ASE dans VNet</text><text class='t tb' x='20' y='35'>Scale up</text><line class='arrow' x1='100' y1='225' x2='520' y2='225' marker-end='url(#arr)'/><rect class='box2 cp' x='560' y='50' width='100' height='40' rx='6'/><text class='ts tc' x='610' y='75'>instance 1</text><rect class='box2 cp' x='560' y='100' width='100' height='40' rx='6'/><text class='ts tc' x='610' y='125'>instance 2</text><rect class='box2 cp' x='560' y='150' width='100' height='40' rx='6'/><text class='ts tc' x='610' y='175'>instance 3</text><text class='t tb' x='560' y='35'>Scale out</text></svg>"
+        },
+        {
+          "h": "Deployment slots et swap",
+          "html": "<p>Un <strong>slot</strong> est une instance de l’app avec son propre nom d’hôte (<code>app-staging.azurewebsites.net</code>), dans le même plan. Tu déploies dans <code>staging</code>, tu valides, puis tu fais un <strong>swap</strong> avec <code>production</code> : Azure réchauffe le slot, puis échange les routes, sans interruption. En cas de problème, un nouveau swap = <strong>rollback</strong> immédiat.</p><p>Au swap, les paramètres de l’app (app settings, chaînes de connexion) suivent le <em>contenu</em> sauf ceux marqués <strong>« Deployment slot setting »</strong> (sticky) qui restent attachés au slot (ex. chaîne de connexion de la base de test, clé d’API de prod). Le slot peut aussi recevoir un pourcentage du trafic de production (testing in production).</p>"
+        },
+        {
+          "h": "Schéma : swap de slots",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Avant le swap le slot production porte la version 1 et staging la version 2 ; après le swap la production porte la version 2 et staging garde la version 1 ; les slot settings restent sur le slot'><text class='t tb' x='20' y='24'>Avant le swap</text><rect class='box2' x='20' y='36' width='290' height='100' rx='8'/><text class='t tb tc' x='165' y='58'>production</text><text class='ts tc' x='165' y='80'>code v1</text><rect class='box warn' x='60' y='92' width='210' height='30' rx='6'/><text class='ts tc' x='165' y='112'>slot setting : DB=prod</text><rect class='box2 cp' x='370' y='36' width='290' height='100' rx='8'/><text class='t tb tc' x='515' y='58'>staging</text><text class='ts tc' x='515' y='80'>code v2</text><rect class='box warn' x='410' y='92' width='210' height='30' rx='6'/><text class='ts tc' x='515' y='112'>slot setting : DB=test</text><path class='arrow' d='M310 80 L368 80' marker-end='url(#arr)'/><text class='t tb' x='20' y='176'>Après le swap</text><rect class='box2 cp' x='20' y='188' width='290' height='100' rx='8'/><text class='t tb tc' x='165' y='210'>production</text><text class='ts tc' x='165' y='232'>code v2</text><rect class='box warn' x='60' y='244' width='210' height='30' rx='6'/><text class='ts tc' x='165' y='264'>slot setting : DB=prod</text><rect class='box2' x='370' y='188' width='290' height='100' rx='8'/><text class='t tb tc' x='515' y='210'>staging</text><text class='ts tc' x='515' y='232'>code v1 (rollback)</text><rect class='box warn' x='410' y='244' width='210' height='30' rx='6'/><text class='ts tc' x='515' y='264'>slot setting : DB=test</text><path class='arrow' d='M310 240 L368 240' marker-end='url(#arr)'/></svg>",
+          "caption": "Le code échange sa place ; les slot settings restent sur leur slot."
+        },
+        {
+          "callout": "tip",
+          "html": "Slots = <strong>Standard minimum</strong>. Les slots partagent les ressources du plan (le slot de test consomme du CPU de prod) : ne fais pas de test de charge dessus. Active « auto swap » pour enchaîner déploiement et swap."
+        },
+        {
+          "h": "Domaines personnalisés et TLS",
+          "html": "<ul><li><strong>Domaine personnalisé</strong> (Basic+) : crée chez ton registraire un <strong>CNAME</strong> (sous-domaine, ex. <code>www</code> → <code>app.azurewebsites.net</code>) ou un enregistrement <strong>A</strong> (domaine racine → IP de l’app), plus un <strong>TXT</strong> <code>asuid.&lt;nom&gt;</code> contenant l’ID de vérification de domaine. Puis ajoute le domaine dans Custom domains.</li><li><strong>Certificats TLS</strong> : <strong>App Service Managed Certificate</strong> (gratuit, renouvelé automatiquement, pour sous-domaines, sans wildcard, Basic+), <strong>certificat importé</strong> (PFX) ou depuis <strong>Key Vault</strong>, ou acheté (App Service Certificate). Puis un <em>binding</em> TLS/SSL (SNI) lie le certificat au nom d’hôte. Option <em>HTTPS Only</em> redirige HTTP.</li></ul>"
+        },
+        {
+          "h": "Sauvegarde",
+          "html": "<p><strong>Backup</strong> : sauvegarde le contenu de l’app, sa configuration et éventuellement une base liée, vers un container Blob. Tier <strong>Standard ou supérieur</strong> ; manuel ou planifié, rétention configurable (jusqu’à 10 Go environ selon limites). Pour restaurer : sur l’app ou dans un nouveau slot. Les <em>snapshots</em> automatiques existent aussi dans les tiers Premium.</p>"
+        },
+        {
+          "h": "Réseau",
+          "html": "<table><thead><tr><th>Besoin</th><th>Fonction</th></tr></thead><tbody><tr><td>L’app appelle une base dans un VNet (<strong>sortant</strong>)</td><td><strong>VNet integration</strong> (subnet délégué à Microsoft.Web/serverFarms ; dès Basic)</td></tr><tr><td>Accéder à l’app en privé depuis un VNet (<strong>entrant</strong>)</td><td><strong>Private endpoint</strong> (dès Basic selon la doc actuelle : Basic, Standard, Premium, Isolated) : IP privée, DNS privé</td></tr><tr><td>Limiter qui atteint l’app (entrant)</td><td><strong>Access restrictions</strong> : règles autoriser/refuser par IP, service tags, subnets ; site principal et site SCM (Kudu) séparés</td></tr><tr><td>Appels depuis site on-premises</td><td>Hybrid Connections, VPN/ExpressRoute + VNet integration</td></tr></tbody></table>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : VNet integration = trafic <strong>sortant</strong> de l’app vers le VNet. Private endpoint = trafic <strong>entrant</strong> vers l’app. On ne les confond pas ; les deux peuvent coexister."
+        },
+        {
+          "h": "Déploiement",
+          "html": "<ul><li><strong>ZIP deploy</strong> / <code>az webapp deploy</code> : poussé depuis ta machine.</li><li><strong>GitHub Actions</strong> (ou Azure DevOps) : CI/CD, déploiement continu via Deployment Center.</li><li><strong>Conteneur</strong> : image depuis ACR ou Docker Hub sur un plan Linux ou Windows containers.</li><li><strong>FTP/FTPS</strong>, Git local, Cloud sync (OneDrive/Dropbox).</li></ul><pre>az webapp create -g rg-lab -p plan1 -n coachapp$RANDOM --runtime 'NODE:20-lts'\naz webapp deployment slot create -g rg-lab -n &lt;app&gt; --slot staging\naz webapp deploy -g rg-lab -n &lt;app&gt; --slot staging --src-path app.zip --type zip\naz webapp deployment slot swap -g rg-lab -n &lt;app&gt; --slot staging --target-slot production</pre>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : App Service ≈ Elastic Beanstalk (PaaS web) ; App Service plan ≈ la flotte d’instances sous-jacente ; slots ≈ environnements Beanstalk avec <em>swap environment URLs</em> ; autoscale ≈ ASG ; Managed Certificate ≈ ACM ; VNet integration ≈ attacher l’app à des subnets ; private endpoint ≈ PrivateLink."
+        }
+      ],
+      "awsBridge": "Elastic Beanstalk → App Service. Environnement Beanstalk ≈ app dans un plan ; Swap Environment URLs ≈ swap de slots (mais Azure garde les slots dans la même ressource et supporte les settings « sticky »). ACM ≈ certificat managé (gratuit, auto-renouvelé). Route 53 → DNS Azure ou ton registraire : CNAME/A + TXT asuid pour prouver la propriété. Le coût suit le plan (instances), pas le nombre d’apps.",
+      "keyPoints": [
+        "Le plan (tier + taille + nombre d’instances) porte le coût ; plusieurs apps peuvent partager un plan",
+        "Basic : domaine personnalisé + TLS, scale out manuel ; Basic+ : sauvegardes, VNet integration, private endpoint ; Standard : slots (5), autoscale ; Premium : plus de tout ; Isolated : ASE dédié",
+        "Scale up = changer de tier/taille ; scale out = plus d’instances (autoscale dès Standard)",
+        "Swap de slots sans interruption ; slot settings restent sur le slot ; rollback = swap inverse",
+        "Domaine perso : CNAME (sous-domaine) ou A (racine) + TXT asuid ; certificat managé gratuit",
+        "VNet integration = sortant ; private endpoint = entrant ; access restrictions = filtrage entrant",
+        "Déploiement : ZIP, GitHub Actions/CI-CD, conteneur depuis ACR"
+      ],
+      "glossary": [
+        {
+          "term": "App Service plan",
+          "def": "Ressources de calcul (tier, taille, instances) hébergeant une ou plusieurs apps."
+        },
+        {
+          "term": "Deployment slot",
+          "def": "Instance de l’app avec son URL, pour tester avant mise en production."
+        },
+        {
+          "term": "Swap",
+          "def": "Échange de contenu entre deux slots, sans interruption."
+        },
+        {
+          "term": "Slot setting",
+          "def": "Paramètre qui reste attaché au slot lors du swap (sticky)."
+        },
+        {
+          "term": "asuid",
+          "def": "Enregistrement TXT servant à vérifier la propriété d’un domaine."
+        },
+        {
+          "term": "VNet integration",
+          "def": "Permet à l’app d’appeler des ressources dans un VNet (sortant)."
+        },
+        {
+          "term": "Private endpoint",
+          "def": "IP privée pour atteindre l’app depuis un VNet (entrant)."
+        }
+      ],
+      "lab": {
+        "title": "Web app, slots et swap (inspiré LAB_09a)",
+        "goal": "Créer un plan Standard, une web app, un slot staging, déployer et faire un swap, configurer l’autoscale.",
+        "cost": "~0,10 à 0,30 € si supprimé dans l’heure (plan S1) ; F1/B1 pour tester sans slots",
+        "steps": [
+          "Portail : crée une Web App (Linux, Node 20), nouveau plan Standard S1, RG rg-lab09a.",
+          "Ajoute un slot staging ; déploie une version différente de la page dans staging.",
+          "Définis un app setting « COLOR » comme Deployment slot setting dans chaque slot.",
+          "Fais un swap staging → production, vérifie qu’il n’y a pas d’interruption et que les settings sticky n’ont pas bougé.",
+          "Scale out du plan à 2 instances, puis configure autoscale sur CPU. Tente le même sur un tier Basic et note ce qui manque."
+        ],
+        "cli": "az group create -n rg-lab09a -l westeurope\naz appservice plan create -g rg-lab09a -n plan1 --sku S1 --is-linux\naz webapp create -g rg-lab09a -p plan1 -n coachapp$RANDOM --runtime 'NODE:20-lts'\naz webapp deployment slot create -g rg-lab09a -n <app> --slot staging\naz webapp config appsettings set -g rg-lab09a -n <app> --slot staging --slot-settings COLOR=blue\naz webapp deployment slot swap -g rg-lab09a -n <app> --slot staging --target-slot production\naz monitor autoscale create -g rg-lab09a --resource plan1 --resource-type Microsoft.Web/serverfarms --min-count 1 --max-count 3 --count 1",
+        "cleanup": "az group delete -n rg-lab09a --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_09a-Implement_Web_Apps.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Plans App Service",
+          "u": "https://learn.microsoft.com/fr-fr/azure/app-service/overview-hosting-plans"
+        },
+        {
+          "t": "Microsoft Learn — Deployment slots",
+          "u": "https://learn.microsoft.com/fr-fr/azure/app-service/deploy-staging-slots"
+        },
+        {
+          "t": "Microsoft Learn — Mapper un domaine personnalisé",
+          "u": "https://learn.microsoft.com/fr-fr/azure/app-service/app-service-web-tutorial-custom-domain"
+        },
+        {
+          "t": "Microsoft Learn — Mise en réseau App Service",
+          "u": "https://learn.microsoft.com/fr-fr/azure/app-service/networking-features"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Tier minimum pour des deployment slots ?",
+          "a": "Standard."
+        },
+        {
+          "q": "Tier minimum pour l’autoscale ?",
+          "a": "Standard."
+        },
+        {
+          "q": "Tier minimum pour un domaine personnalisé avec TLS ?",
+          "a": "Basic."
+        },
+        {
+          "q": "Tier d’App Service Environment ?",
+          "a": "Isolated."
+        },
+        {
+          "q": "Scale up vs scale out ?",
+          "a": "Up = plus gros plan/tier ; out = plus d’instances."
+        },
+        {
+          "q": "Qu’est-ce qui est facturé : app ou plan ?",
+          "a": "Le plan (instances), pas le nombre d’apps."
+        },
+        {
+          "q": "Slot setting ?",
+          "a": "Paramètre sticky : reste sur son slot lors d’un swap."
+        },
+        {
+          "q": "Comment faire un rollback après un swap ?",
+          "a": "Refaire un swap."
+        },
+        {
+          "q": "Enregistrements DNS pour un domaine personnalisé ?",
+          "a": "CNAME (sous-domaine) ou A (racine) + TXT asuid."
+        },
+        {
+          "q": "Certificat TLS gratuit dans App Service ?",
+          "a": "App Service Managed Certificate (renouvellement automatique)."
+        },
+        {
+          "q": "VNet integration : sortant ou entrant ?",
+          "a": "Sortant."
+        },
+        {
+          "q": "Private endpoint : sortant ou entrant ?",
+          "a": "Entrant."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "cp-06-q1",
+          "type": "single",
+          "q": "Your company wants to use deployment slots for an App Service app at the lowest cost. Which tier should you choose?",
+          "choices": [
+            "Free",
+            "Basic",
+            "Standard",
+            "Isolated"
+          ],
+          "answer": 2,
+          "explain": "Les slots démarrent au tier Standard. Free et Basic n’en ont pas ; Isolated fonctionne mais coûte bien plus."
+        },
+        {
+          "id": "cp-06-q2",
+          "type": "single",
+          "q": "Tu veux ajouter le domaine www.contoso.com à une web app. Quel enregistrement DNS crées-tu pour le sous-domaine, en plus du TXT asuid ?",
+          "choices": [
+            "MX",
+            "CNAME vers nom.azurewebsites.net",
+            "PTR",
+            "SRV"
+          ],
+          "answer": 1,
+          "explain": "Un sous-domaine pointe vers l’app via CNAME ; le TXT asuid prouve la propriété. MX, PTR et SRV ne servent pas à cela."
+        },
+        {
+          "id": "cp-06-q3",
+          "type": "single",
+          "q": "Une web app sur plan Standard doit appeler une base de données privée dans un VNet. Quelle fonction ?",
+          "choices": [
+            "Private endpoint de l’app",
+            "VNet integration",
+            "Access restrictions",
+            "Deployment slot"
+          ],
+          "answer": 1,
+          "explain": "VNet integration gère le trafic sortant de l’app vers le VNet. Private endpoint est entrant ; les restrictions filtrent l’entrant ; les slots n’ont pas de rapport."
+        },
+        {
+          "id": "cp-06-q4",
+          "type": "single",
+          "q": "Après un swap, une chaîne de connexion pointant vers la base de test se retrouve en production. Comment l’éviter ?",
+          "choices": [
+            "Ne pas utiliser de slots",
+            "La marquer Deployment slot setting dans le slot staging",
+            "Passer au tier Premium",
+            "Désactiver HTTPS Only"
+          ],
+          "answer": 1,
+          "explain": "Un paramètre marqué slot setting reste attaché à son slot au swap. Premium et HTTPS Only ne changent rien."
+        },
+        {
+          "id": "cp-06-q5",
+          "type": "single",
+          "q": "Le trafic de ton app augmente de manière imprévisible ; tu veux ajouter automatiquement des instances. Quel est le tier minimum ?",
+          "choices": [
+            "Free",
+            "Shared",
+            "Basic",
+            "Standard"
+          ],
+          "answer": 3,
+          "explain": "L’autoscale commence à Standard. Basic permet seulement un scale out manuel."
+        },
+        {
+          "id": "cp-06-q6",
+          "type": "multi",
+          "q": "Quelles fonctions nécessitent au minimum le tier Standard ? (Choisis 2 réponses)",
+          "choices": [
+            "Deployment slots",
+            "Autoscale",
+            "Domaine personnalisé",
+            "Scale up"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Slots et autoscale sont Standard+. Le domaine personnalisé dès Basic ; le scale up est possible dès Free vers un autre tier."
+        },
+        {
+          "id": "cp-06-q7",
+          "type": "multi",
+          "q": "Comment peut-on déployer du code sur une web app ? (Choisis 2 réponses)",
+          "choices": [
+            "ZIP deploy",
+            "GitHub Actions",
+            "Copier-coller via Azure Policy",
+            "Import dans Key Vault"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "ZIP deploy et GitHub Actions sont des méthodes standard. Policy et Key Vault ne déploient pas de code."
+        },
+        {
+          "id": "cp-06-q8",
+          "type": "yesno",
+          "q": "Une App Service app a un domaine personnalisé. Indique si chaque énoncé est vrai.",
+          "statements": [
+            "Un App Service Managed Certificate est gratuit",
+            "Un private endpoint contrôle le trafic sortant de l’app",
+            "Plusieurs apps peuvent partager le même plan"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "Le certificat managé est gratuit. Le private endpoint concerne l’entrant (VNet integration = sortant). Les apps partagent un plan et son coût."
+        },
+        {
+          "id": "cp-06-q9",
+          "type": "order",
+          "q": "Dans quel ordre mettre en production une nouvelle version avec un minimum de risque ?",
+          "items": [
+            "Déployer la nouvelle version dans le slot staging",
+            "Tester le slot staging",
+            "Faire le swap avec production",
+            "Faire un swap inverse en cas de problème"
+          ],
+          "explain": "On déploie dans staging, on valide, on échange avec la production, et le swap inverse sert de rollback."
+        }
+      ]
+    }
+  ]
+}

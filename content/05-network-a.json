@@ -1,0 +1,1539 @@
+{
+  "module": "vna",
+  "title": "Réseau virtuel — fondations",
+  "domain": "network",
+  "lessons": [
+    {
+      "title": "VNet, sous-réseaux et adresses IP",
+      "minutes": 30,
+      "hook": "Un VNet, c’est un immeuble que tu loues dans une ville (la région) : il a son propre plan d’adressage, personne d’autre n’y entre sans ta clé. Les subnets sont les étages, les VMs sont les appartements, et chaque appartement reçoit un numéro (IP privée). Pour recevoir des visiteurs de la rue, il faut une adresse publique ; pour sortir, un portail de sortie explicite (NAT Gateway).",
+      "objectives": [
+        "Décrire un VNet (espace d’adresses, région, abonnement) et ses subnets",
+        "Calculer les adresses utilisables d’un subnet (total – 5)",
+        "Choisir entre IP privée dynamique/statique et IP publique Standard",
+        "Expliquer pourquoi et comment fournir un accès sortant (NAT Gateway)",
+        "Planifier un adressage sans chevauchement"
+      ],
+      "sections": [
+        {
+          "h": "Le VNet : ton réseau privé dans Azure",
+          "html": "<p>Un <strong>Virtual Network (VNet)</strong> est un réseau privé isolé, rattaché à <strong>une région</strong> et <strong>un abonnement</strong> (et un Resource Group). Il est défini par un ou plusieurs <strong>espaces d’adresses</strong> en notation CIDR, par exemple <code>10.0.0.0/16</code>. Il n’y a rien à payer pour le VNet lui-même.</p><ul><li>Il couvre toutes les zones de disponibilité de sa région : un subnet n’est pas lié à une AZ.</li><li>Les ressources d’un même VNet communiquent entre elles par défaut, sans configuration de routage.</li><li>Utilise les plages privées RFC 1918 : <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>.</li></ul><p>Rappel des bases : un <code>/16</code> a 65 536 adresses, un <code>/24</code> en a 256.</p>"
+        },
+        {
+          "h": "Schéma : un VNet, deux subnets, des VMs",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Un VNet avec deux subnets, des VMs et un NAT Gateway'><rect class='net' x='20' y='20' width='640' height='290' rx='6'/><text class='tb' x='36' y='44'>VNet vnet-prod  (westeurope)  10.0.0.0/16</text><rect class='box2' x='40' y='62' width='290' height='200' rx='6'/><text class='tb' x='54' y='86'>snet-web  10.0.1.0/24</text><rect class='box' x='56' y='104' width='120' height='54' rx='6'/><text class='t tc' x='116' y='126'>vm-web1</text><text class='ts tc' x='116' y='146'>10.0.1.4</text><rect class='box' x='190' y='104' width='120' height='54' rx='6'/><text class='t tc' x='250' y='126'>vm-web2</text><text class='ts tc' x='250' y='146'>10.0.1.5</text><text class='ts' x='56' y='190'>Réservées : .0 .1 .2 .3 et .255</text><text class='ts' x='56' y='210'>NSG-web associé au subnet</text><rect class='box2' x='350' y='62' width='290' height='200' rx='6'/><text class='tb' x='364' y='86'>snet-data  10.0.2.0/24</text><rect class='box' x='366' y='104' width='120' height='54' rx='6'/><text class='t tc' x='426' y='126'>vm-sql</text><text class='ts tc' x='426' y='146'>10.0.2.4</text><text class='ts' x='366' y='190'>Pas d’IP publique : privé</text><rect class='warn' x='366' y='214' width='258' height='36' rx='6'/><text class='ts' x='376' y='236'>Sortie Internet : NAT Gateway (explicite)</text><line class='arrow' x1='250' y1='280' x2='250' y2='160' marker-end='url(#arr)'/><rect class='ok' x='190' y='280' width='120' height='26' rx='6'/><text class='ts tc' x='250' y='298'>IP publique Standard</text><line class='line' x1='310' y1='160' x2='366' y2='160'/></svg>",
+          "caption": "Le VNet contient l’espace d’adresses ; chaque subnet en prend une tranche. Un NSG s’associe à un subnet."
+        },
+        {
+          "h": "Subnets et les 5 adresses réservées",
+          "html": "<p>Un <strong>subnet</strong> est une tranche de l’espace d’adresses du VNet. Dans chaque subnet, Azure réserve <strong>5 adresses</strong> : la première (adresse réseau), les trois suivantes (<code>.1</code> passerelle par défaut, <code>.2</code> et <code>.3</code> pour le DNS Azure) et la dernière (broadcast). Donc <span class='hl'>utilisables = total – 5</span>.</p><table><thead><tr><th>Préfixe</th><th>Total</th><th>Utilisables Azure</th></tr></thead><tbody><tr><td><code>/29</code> (minimum)</td><td>8</td><td>3</td></tr><tr><td><code>/28</code></td><td>16</td><td>11</td></tr><tr><td><code>/24</code></td><td>256</td><td>251</td></tr></tbody></table><p>Certains services exigent un subnet nommé : <code>GatewaySubnet</code> (VPN/ExpressRoute), <code>AzureFirewallSubnet</code>, <code>AzureBastionSubnet</code> (min. /26).</p>"
+        },
+        {
+          "h": "Schéma : les adresses réservées",
+          "svg": "<svg viewBox='0 0 680 190' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Les 5 adresses réservées dans un subnet 10.0.1.0/24'><text class='tb' x='20' y='26'>Subnet 10.0.1.0/24 = 256 adresses, 256 – 5 = 251 utilisables</text><rect class='ko' x='20' y='44' width='100' height='56' rx='6'/><text class='tm tc' x='70' y='68'>10.0.1.0</text><text class='ts tc' x='70' y='88'>réseau</text><rect class='ko' x='126' y='44' width='100' height='56' rx='6'/><text class='tm tc' x='176' y='68'>10.0.1.1</text><text class='ts tc' x='176' y='88'>passerelle</text><rect class='ko' x='232' y='44' width='100' height='56' rx='6'/><text class='tm tc' x='282' y='68'>10.0.1.2</text><text class='ts tc' x='282' y='88'>DNS Azure</text><rect class='ko' x='338' y='44' width='100' height='56' rx='6'/><text class='tm tc' x='388' y='68'>10.0.1.3</text><text class='ts tc' x='388' y='88'>DNS Azure</text><rect class='ok' x='444' y='44' width='100' height='56' rx='6'/><text class='tm tc' x='494' y='68'>10.0.1.4</text><text class='ts tc' x='494' y='88'>1re VM</text><text class='t' x='550' y='76'>...</text><rect class='ko' x='580' y='44' width='80' height='56' rx='6'/><text class='tm tc' x='620' y='68'>.255</text><text class='ts tc' x='620' y='88'>broadcast</text><text class='t' x='20' y='140'>Plus petit subnet : /29 = 8 adresses, 8 – 5 = 3 utilisables.</text><text class='t' x='20' y='164'>Formule examen : utilisables = 2^(32 – préfixe) – 5.</text></svg>",
+          "caption": "Dans 10.0.1.0/24, la première VM reçoit 10.0.1.4."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : on te demande le nombre d’adresses <em>utilisables</em> d’un <code>/27</code> ? 32 – 5 = <strong>27</strong>, pas 30 (le chiffre « classique » des réseaux on-premises). Et le plus petit subnet possible est un <code>/29</code>."
+        },
+        {
+          "callout": "tip",
+          "html": "Entraîne-toi avec la calculatrice et le générateur d’exercices ci-dessous : le calcul total – 5 doit devenir un réflexe."
+        },
+        {
+          "widget": "cidr"
+        },
+        {
+          "widget": "subnet-trainer"
+        },
+        {
+          "h": "Ajouter ou modifier un espace d’adresses",
+          "html": "<p>Un VNet peut avoir <strong>plusieurs espaces d’adresses</strong> : tu peux en ajouter un nouveau plus tard (portail : <em>Virtual networks &gt; Address space</em>). Les subnets doivent rester inclus dans un espace du VNet. Tu ne peux pas supprimer un espace qui contient encore des subnets, et un subnet qui héberge déjà des NIC ne peut pas être redimensionné librement : on le vide d’abord.</p><p>Si le VNet est en <strong>peering</strong>, après ajout d’un espace d’adresses il faut <strong>synchroniser</strong> le peering pour que l’autre côté connaisse la nouvelle plage (voir leçon suivante).</p>"
+        },
+        {
+          "h": "Adresses IP privées et publiques",
+          "html": "<table><thead><tr><th></th><th>Privée</th><th>Publique</th></tr></thead><tbody><tr><td>Origine</td><td>Plage du subnet</td><td>Plage Microsoft</td></tr><tr><td>Allocation</td><td><strong>Dynamique</strong> (défaut, DHCP Azure) ou <strong>statique</strong> (réservée à la NIC)</td><td><strong>Statique</strong> avec le SKU Standard</td></tr><tr><td>SKU</td><td>sans objet</td><td><strong>Standard uniquement</strong> : le SKU Basic est retiré depuis le 30/09/2025</td></tr><tr><td>Résilience</td><td>sans objet</td><td>Zone-redundant (défaut dans les régions à AZ), zonal (une AZ précise) ou non zonal</td></tr></tbody></table><ul><li>Une IP privée statique se configure dans <strong>Azure</strong> (propriétés de la NIC), jamais en la saisissant à la main dans l’OS.</li><li>Un <strong>Public IP Prefix</strong> réserve une plage contiguë d’IP publiques Standard (utile pour des listes d’autorisation chez un partenaire).</li><li>Une IP publique Standard est « secure by default » : tout trafic entrant est bloqué tant qu’un NSG ne l’autorise pas.</li></ul>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : le SKU <strong>Basic</strong> d’IP publique et de Load Balancer n’existe plus pour les nouveaux déploiements. Si une réponse propose « Basic, dynamique, pas de zone », elle est périmée. Standard = statique + sécurisé par défaut + zones."
+        },
+        {
+          "h": "Accès sortant : plus d’accès « par défaut »",
+          "html": "<p>Avant, une VM sans IP publique pouvait sortir sur Internet grâce à une IP implicite que tu ne contrôlais pas. Cet <strong>accès sortant par défaut est retiré</strong> pour les nouveaux VNets (subnets privés par défaut). Il faut donc un moyen <strong>explicite</strong> :</p><ol><li><strong>NAT Gateway</strong> attaché au subnet (recommandé : IP sortante stable, scalable) ;</li><li>une IP publique sur la VM ;</li><li>des règles sortantes d’un Load Balancer Standard ;</li><li>un Azure Firewall / NVA avec une route UDR.</li></ol>"
+        },
+        {
+          "h": "Schéma : NAT Gateway",
+          "svg": "<svg viewBox='0 0 680 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Sortie Internet explicite via NAT Gateway'><rect class='net' x='20' y='30' width='220' height='180' rx='6'/><text class='tb' x='34' y='54'>Subnet privé</text><rect class='box' x='40' y='70' width='90' height='44' rx='6'/><text class='t tc' x='85' y='98'>VM 1</text><rect class='box' x='140' y='70' width='90' height='44' rx='6'/><text class='t tc' x='185' y='98'>VM 2</text><text class='ts' x='36' y='150'>Aucune IP publique</text><text class='ts' x='36' y='170'>Pas d’accès sortant par défaut</text><rect class='ok' x='290' y='80' width='150' height='64' rx='6'/><text class='tb tc' x='365' y='106'>NAT Gateway</text><text class='ts tc' x='365' y='126'>1 ou + IP publiques</text><rect class='box2' x='500' y='80' width='150' height='64' rx='6'/><text class='tb tc' x='575' y='106'>Internet</text><text class='ts tc' x='575' y='126'>voit l’IP du NAT GW</text><line class='arrow' x1='240' y1='112' x2='290' y2='112' marker-end='url(#arr)'/><line class='arrow' x1='440' y1='112' x2='500' y2='112' marker-end='url(#arr)'/><text class='ts' x='20' y='236'>Le NAT GW est attaché au subnet (pas à la VM) et ne gère que le trafic sortant initié.</text></svg>",
+          "caption": "Les VMs du subnet sortent avec l’IP publique du NAT Gateway ; rien ne peut initier une connexion depuis Internet vers elles."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : le NAT Gateway AWS vit dans un subnet <em>public</em> et on route les subnets privés vers lui. Dans Azure, le NAT Gateway est simplement <strong>associé au subnet privé</strong> : pas de route à écrire. Autre différence : il n’y a pas d’Internet Gateway ; Azure route vers Internet par défaut (route système)."
+        },
+        {
+          "h": "Subnets délégués et plan d’adressage",
+          "html": "<p>Un <strong>subnet délégué</strong> est réservé à un service PaaS qui y injecte ses propres ressources (ex. <code>Microsoft.Web/serverFarms</code> pour l’intégration VNet d’App Service, <code>Microsoft.Sql/managedInstances</code>). Le service y configure ses règles réseau ; ne mets pas d’autres ressources dedans.</p><p><strong>Plan d’adressage</strong> : alloue des plages <span class='hl'>qui ne se chevauchent pas</span> entre tes VNets, et avec ton réseau on-premises, sinon le peering et les VPN seront impossibles. Réserve de la marge (un /16 par VNet, des /24 par rôle) : changer plus tard coûte cher.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : deux VNets aux espaces <code>10.0.0.0/16</code> et <code>10.0.5.0/24</code> se chevauchent : le peering est refusé. Corriger = changer l’adressage d’un VNet (recréer ses ressources), pas « forcer » le peering."
+        }
+      ],
+      "awsBridge": "VPC → VNet. Les subnets AWS sont liés à une AZ ; ceux d’Azure couvrent toute la région. Les deux plateformes réservent 5 adresses. L’Elastic IP ≈ IP publique Standard statique. Pas d’Internet Gateway ni de route table obligatoire dans Azure : le routage système est déjà fait. Le NAT Gateway s’attache directement au subnet.",
+      "keyPoints": [
+        "Un VNet est régional, lié à un abonnement, avec un ou plusieurs espaces d’adresses CIDR.",
+        "Chaque subnet perd 5 adresses ; le plus petit est un /29 (3 utilisables).",
+        "IP publique : SKU Standard uniquement (Basic retiré le 30/09/2025), statique, zone-redundant ou zonal.",
+        "IP privée dynamique par défaut ; statique se configure dans Azure, pas dans l’OS.",
+        "L’accès sortant par défaut est retiré : utilise un NAT Gateway sur le subnet.",
+        "Les espaces d’adresses ne doivent pas se chevaucher (peering, VPN).",
+        "Un subnet délégué est réservé à un service PaaS."
+      ],
+      "glossary": [
+        {
+          "term": "VNet",
+          "def": "Virtual Network : réseau privé isolé, régional, défini par un ou plusieurs espaces d’adresses."
+        },
+        {
+          "term": "Subnet",
+          "def": "Sous-réseau : tranche de l’espace d’adresses du VNet."
+        },
+        {
+          "term": "NAT Gateway",
+          "def": "Passerelle de traduction d’adresses pour le trafic sortant d’un subnet."
+        },
+        {
+          "term": "Public IP Prefix",
+          "def": "Plage contiguë d’adresses IP publiques Standard réservées."
+        },
+        {
+          "term": "Subnet délégué",
+          "def": "Subnet confié à un service PaaS spécifique."
+        },
+        {
+          "term": "RFC 1918",
+          "def": "Plages d’adresses privées : 10/8, 172.16/12, 192.168/16."
+        }
+      ],
+      "lab": {
+        "title": "Créer un VNet, deux subnets et une IP publique",
+        "goal": "Créer un VNet, y ajouter un second subnet et un espace d’adresses, puis créer une IP publique Standard statique.",
+        "cost": "Gratuit (VNet) ; IP publique Standard ~0,004 €/h, supprimée dans l’heure",
+        "steps": [
+          "Portail : Virtual networks > Create, nom vnet-lab, région West Europe, espace 10.0.0.0/16, subnet snet-web 10.0.1.0/24.",
+          "Ajoute un subnet snet-data 10.0.2.0/24 et note le nombre d’adresses disponibles affiché (251).",
+          "Ajoute un second espace d’adresses 10.1.0.0/16 puis supprime-le.",
+          "Crée une IP publique Standard statique, zone-redundant.",
+          "Essaie de créer un subnet 10.0.3.0/30 : l’erreur confirme le minimum /29."
+        ],
+        "cli": "az group create -n rg-lab-vn -l westeurope\naz network vnet create -g rg-lab-vn -n vnet-lab --address-prefixes 10.0.0.0/16 --subnet-name snet-web --subnet-prefixes 10.0.1.0/24\naz network vnet subnet create -g rg-lab-vn --vnet-name vnet-lab -n snet-data --address-prefixes 10.0.2.0/24\naz network vnet update -g rg-lab-vn -n vnet-lab --address-prefixes 10.0.0.0/16 10.1.0.0/16\naz network public-ip create -g rg-lab-vn -n pip-lab --sku Standard --allocation-method Static --zone 1 2 3\naz network nat gateway create -g rg-lab-vn -n natgw-lab --public-ip-addresses pip-lab\naz network vnet subnet update -g rg-lab-vn --vnet-name vnet-lab -n snet-data --nat-gateway natgw-lab",
+        "cleanup": "az group delete -n rg-lab-vn --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_04-Implement_Virtual_Networking.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Réseau virtuel Azure",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-networks-overview"
+        },
+        {
+          "t": "Microsoft Learn — Adresses IP dans Azure",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/ip-services/public-ip-addresses"
+        },
+        {
+          "t": "Microsoft Learn — NAT Gateway",
+          "u": "https://learn.microsoft.com/fr-fr/azure/nat-gateway/nat-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Combien d’adresses Azure réserve-t-il par subnet ?",
+          "a": "5 : réseau, .1 passerelle, .2 et .3 DNS, broadcast."
+        },
+        {
+          "q": "Plus petit subnet Azure ?",
+          "a": "/29 : 8 adresses, 3 utilisables."
+        },
+        {
+          "q": "Adresses utilisables d’un /24 dans Azure ?",
+          "a": "251."
+        },
+        {
+          "q": "Portée d’un VNet ?",
+          "a": "Une région, un abonnement ; couvre toutes les AZ."
+        },
+        {
+          "q": "SKU d’IP publique encore disponible ?",
+          "a": "Standard uniquement (Basic retiré le 30/09/2025)."
+        },
+        {
+          "q": "Mode d’allocation d’une IP publique Standard ?",
+          "a": "Statique."
+        },
+        {
+          "q": "Standard IP : trafic entrant par défaut ?",
+          "a": "Bloqué tant qu’un NSG ne l’autorise pas (secure by default)."
+        },
+        {
+          "q": "Remplaçant de l’accès sortant par défaut ?",
+          "a": "NAT Gateway associé au subnet (ou IP publique, LB outbound, firewall)."
+        },
+        {
+          "q": "À quoi sert un Public IP Prefix ?",
+          "a": "Réserver une plage contiguë d’IP publiques Standard."
+        },
+        {
+          "q": "Où fixer l’IP privée statique d’une VM ?",
+          "a": "Dans la NIC côté Azure, pas dans l’OS."
+        },
+        {
+          "q": "Qu’est-ce qu’un subnet délégué ?",
+          "a": "Un subnet réservé à un service PaaS précis (ex. Microsoft.Web/serverFarms)."
+        },
+        {
+          "q": "Deux VNets avec espaces chevauchants ?",
+          "a": "Peering impossible : il faut un adressage distinct."
+        }
+      ],
+      "id": "vn-01",
+      "quiz": [
+        {
+          "id": "vn-01-q1",
+          "type": "single",
+          "q": "Un subnet est créé avec 10.0.1.0/27. Combien d’adresses peuvent être attribuées à des ressources ?",
+          "choices": [
+            "32",
+            "30",
+            "27",
+            "25"
+          ],
+          "answer": 2,
+          "explain": "/27 = 32 adresses, moins 5 réservées Azure = 27. 30 est le calcul on-premises ; 25 est faux."
+        },
+        {
+          "id": "vn-01-q2",
+          "type": "single",
+          "q": "Quelle est la plus petite taille de subnet que tu peux créer dans un VNet ?",
+          "choices": [
+            "/30",
+            "/29",
+            "/28",
+            "/24"
+          ],
+          "answer": 1,
+          "explain": "/29 = 8 adresses (3 utilisables). /30 n’est pas autorisé car 4 – 5 serait négatif."
+        },
+        {
+          "id": "vn-01-q3",
+          "type": "single",
+          "q": "Your company needs a VM to reach the Internet for updates, but the VM must have no public IP address. The VNet was created recently. What should you do?",
+          "choices": [
+            "Rien : l’accès sortant par défaut fonctionne",
+            "Associer un NAT Gateway au subnet",
+            "Créer une IP publique Basic",
+            "Ajouter un NSG autorisant Internet en sortie"
+          ],
+          "answer": 1,
+          "explain": "L’accès sortant par défaut est retiré : un NAT Gateway sur le subnet fournit la sortie sans IP publique sur la VM. Basic est retiré, et le NSG ne crée pas de chemin de sortie, il filtre seulement."
+        },
+        {
+          "id": "vn-01-q4",
+          "type": "single",
+          "q": "Quelle option d’IP publique est disponible pour de nouveaux déploiements ?",
+          "choices": [
+            "Basic dynamique",
+            "Basic statique",
+            "Standard statique",
+            "Standard dynamique"
+          ],
+          "answer": 2,
+          "explain": "Seul le SKU Standard subsiste (Basic retiré le 30/09/2025) et il est statique."
+        },
+        {
+          "id": "vn-01-q5",
+          "type": "multi",
+          "q": "Quelles deux affirmations sur un VNet sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Il est lié à une région",
+            "Il peut avoir plusieurs espaces d’adresses",
+            "Un subnet est lié à une zone de disponibilité",
+            "Il peut s’étendre sur plusieurs abonnements"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Un VNet est régional et accepte plusieurs espaces d’adresses. Les subnets couvrent toutes les AZ ; un VNet appartient à un seul abonnement."
+        },
+        {
+          "id": "vn-01-q6",
+          "type": "single",
+          "q": "Tu veux fixer l’IP privée d’une VM à 10.0.1.10 de façon durable. Que fais-tu ?",
+          "choices": [
+            "Modifier l’IP dans les paramètres réseau de l’OS",
+            "Passer l’allocation de la NIC en statique avec cette IP",
+            "Créer une IP publique statique",
+            "Créer un Public IP Prefix"
+          ],
+          "answer": 1,
+          "explain": "L’IP privée statique se configure sur la NIC dans Azure. Un changement dans l’OS casse la cohérence avec Azure ; les IP publiques n’ont aucun lien."
+        },
+        {
+          "id": "vn-01-q7",
+          "type": "single",
+          "q": "Un VNet a l’espace 10.0.0.0/16. Tu dois en connecter un autre, 10.0.5.0/24, en peering. Quel est le problème ?",
+          "choices": [
+            "Aucun problème",
+            "Les espaces se chevauchent",
+            "Le peering exige des /16",
+            "Le second doit être dans une autre région"
+          ],
+          "answer": 1,
+          "explain": "10.0.5.0/24 est inclus dans 10.0.0.0/16 : chevauchement, peering interdit."
+        },
+        {
+          "id": "vn-01-q8",
+          "type": "yesno",
+          "q": "Your company has a VNet 10.0.0.0/16 with subnet 10.0.1.0/24. Pour chaque énoncé, dis s’il est vrai.",
+          "statements": [
+            "Le subnet offre 251 adresses utilisables",
+            "La première VM créée reçoit 10.0.1.1",
+            "Un Public IP Prefix réserve une plage contiguë d’IP publiques"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": ".1 est la passerelle : la première VM reçoit .4. Les autres énoncés sont corrects."
+        },
+        {
+          "id": "vn-01-q9",
+          "type": "order",
+          "q": "Place dans l’ordre pour donner un accès sortant à des VMs privées.",
+          "items": [
+            "Créer une IP publique Standard",
+            "Créer le NAT Gateway avec cette IP",
+            "Associer le NAT Gateway au subnet",
+            "Vérifier l’IP sortante depuis une VM"
+          ],
+          "explain": "Le NAT Gateway a besoin d’une IP publique, puis on l’associe au subnet ; on teste enfin."
+        }
+      ]
+    },
+    {
+      "title": "Peering de VNets",
+      "minutes": 30,
+      "hook": "Deux immeubles voisins veulent partager des couloirs : le peering construit une passerelle privée directe entre eux, sur le réseau de Microsoft. Mais attention : si A est relié à B et B à C, A et C ne se croisent pas pour autant. Chaque passerelle est une paire, jamais un réseau maillé automatique.",
+      "objectives": [
+        "Distinguer peering régional et global",
+        "Expliquer pourquoi le peering est non transitif et comment contourner",
+        "Configurer gateway transit, use remote gateways et forwarded traffic",
+        "Interpréter les statuts Initiated et Connected",
+        "Comparer peering et VPN VNet-to-VNet"
+      ],
+      "sections": [
+        {
+          "h": "Principe du peering",
+          "html": "<p>Le <strong>VNet peering</strong> relie deux VNets pour que leurs ressources communiquent par <strong>adresses IP privées</strong>, sur le backbone Microsoft : faible latence, pas de passerelle, pas de chiffrement VPN, pas d’Internet public.</p><ul><li><strong>Peering régional</strong> : deux VNets de la même région.</li><li><strong>Peering global</strong> (Global VNet Peering) : régions différentes.</li><li>Fonctionne entre <strong>abonnements différents</strong> et même entre <strong>tenants Entra ID différents</strong> (avec les permissions des deux côtés).</li><li>Les espaces d’adresses <span class='hl'>ne doivent pas se chevaucher</span>.</li><li>Le trafic est <strong>facturé</strong> en entrée et en sortie (tarif par Go, plus élevé en global).</li></ul>"
+        },
+        {
+          "h": "Schéma : la non-transitivité",
+          "svg": "<svg viewBox='0 0 680 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Peering non transitif : A-B et B-C mais pas A-C'><rect class='net' x='30' y='80' width='150' height='80' rx='6'/><text class='tb tc' x='105' y='112'>VNet A</text><text class='ts tc' x='105' y='134'>10.1.0.0/16</text><rect class='net' x='265' y='80' width='150' height='80' rx='6'/><text class='tb tc' x='340' y='112'>VNet B</text><text class='ts tc' x='340' y='134'>10.2.0.0/16</text><rect class='net' x='500' y='80' width='150' height='80' rx='6'/><text class='tb tc' x='575' y='112'>VNet C</text><text class='ts tc' x='575' y='134'>10.3.0.0/16</text><line class='arrow' x1='180' y1='120' x2='265' y2='120' marker-end='url(#arr)'/><line class='arrow' x1='265' y1='130' x2='180' y2='130' marker-end='url(#arr)'/><line class='arrow' x1='415' y1='120' x2='500' y2='120' marker-end='url(#arr)'/><line class='arrow' x1='500' y1='130' x2='415' y2='130' marker-end='url(#arr)'/><text class='ts tc' x='222' y='106'>peering</text><text class='ts tc' x='457' y='106'>peering</text><path class='dash' d='M105 80 C105 20 575 20 575 80' fill='none'/><rect class='ko' x='280' y='22' width='120' height='30' rx='6'/><text class='ts tc' x='340' y='42'>A vers C : impossible</text><text class='t' x='30' y='210'>Pour joindre C depuis A : peering A-C direct, ou transit via NVA/Azure Firewall + UDR.</text><text class='ts' x='30' y='232'>Le peering ne se « propage » pas : chaque paire se déclare explicitement.</text></svg>",
+          "caption": "A-B et B-C existent, mais A et C ne communiquent pas."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « VNet1 est en peering avec VNet2, VNet2 avec VNet3. Une VM de VNet1 peut-elle joindre VNet3 ? » Réponse : <strong>non</strong>, sauf peering direct ou NVA/Azure Firewall dans VNet2 avec une UDR et <em>Allow forwarded traffic</em>."
+        },
+        {
+          "h": "Statuts et paramètres du peering",
+          "html": "<p>Un peering se déclare <strong>dans les deux sens</strong> (un lien par VNet). Le portail crée les deux d’un coup ; en CLI, deux commandes.</p><ul><li><strong>Initiated</strong> : un seul sens créé.</li><li><strong>Connected</strong> : les deux sens existent, le trafic passe.</li><li><strong>Disconnected</strong> : l’autre lien a été supprimé : recrée-le.</li></ul><table><thead><tr><th>Paramètre</th><th>Effet</th></tr></thead><tbody><tr><td>Allow virtual network access</td><td>Autorise le trafic entre les deux VNets (activé par défaut)</td></tr><tr><td>Allow forwarded traffic</td><td>Accepte le trafic <em>qui n’a pas pour origine</em> le VNet pair (ex. venant d’un NVA)</td></tr><tr><td>Allow gateway transit</td><td>Côté hub : le pair peut utiliser ma VPN/ER gateway</td></tr><tr><td>Use remote gateways</td><td>Côté spoke : j’utilise la gateway du pair</td></tr></tbody></table>"
+        },
+        {
+          "h": "Schéma : statuts",
+          "svg": "<svg viewBox='0 0 680 230' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Statuts du peering : Initiated puis Connected'><rect class='box' x='30' y='40' width='180' height='70' rx='6'/><text class='tb tc' x='120' y='68'>VNet A</text><text class='ts tc' x='120' y='90'>lien A vers B créé</text><rect class='box' x='470' y='40' width='180' height='70' rx='6'/><text class='tb tc' x='560' y='68'>VNet B</text><text class='ts tc' x='560' y='90'>lien B vers A absent</text><rect class='warn' x='240' y='40' width='200' height='70' rx='6'/><text class='tb tc' x='340' y='70'>Statut : Initiated</text><text class='ts tc' x='340' y='92'>un seul sens configuré</text><line class='arrow' x1='210' y1='75' x2='240' y2='75' marker-end='url(#arr)'/><rect class='box' x='30' y='140' width='180' height='60' rx='6'/><text class='tb tc' x='120' y='176'>A vers B : créé</text><rect class='box' x='470' y='140' width='180' height='60' rx='6'/><text class='tb tc' x='560' y='176'>B vers A : créé</text><rect class='ok' x='240' y='140' width='200' height='60' rx='6'/><text class='tb tc' x='340' y='176'>Statut : Connected</text><text class='ts' x='30' y='222'>Dans le portail, les deux liens sont créés d’un coup. En CLI : deux commandes.</text></svg>",
+          "caption": "Tant que les deux sens ne sont pas créés, le statut reste Initiated."
+        },
+        {
+          "h": "Hub-and-spoke et gateway transit",
+          "html": "<p>Dans une architecture <strong>hub-and-spoke</strong>, un VNet central (hub) héberge les services partagés : VPN Gateway, ExpressRoute, Azure Firewall, DNS. Les <strong>spokes</strong> se peerent au hub. Avantage : une seule gateway pour tous.</p><ol><li>Hub : <em>Allow gateway transit</em> activé.</li><li>Spoke : <em>Use remote gateways</em> activé.</li><li>Un spoke ne peut pas utiliser <em>Use remote gateways</em> s’il possède sa propre gateway.</li><li>Pour que les spokes se parlent : route UDR vers un NVA/Azure Firewall du hub + <em>Allow forwarded traffic</em>.</li></ol>"
+        },
+        {
+          "h": "Schéma : hub-and-spoke",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Hub-and-spoke avec gateway transit'><rect class='net' x='250' y='120' width='180' height='100' rx='6'/><text class='tb tc' x='340' y='148'>VNet Hub</text><text class='ts tc' x='340' y='170'>VPN Gateway / Firewall</text><text class='ts tc' x='340' y='190'>Allow gateway transit</text><rect class='box2' x='30' y='20' width='170' height='70' rx='6'/><text class='tb tc' x='115' y='48'>Spoke 1</text><text class='ts tc' x='115' y='70'>Use remote gateways</text><rect class='box2' x='480' y='20' width='170' height='70' rx='6'/><text class='tb tc' x='565' y='48'>Spoke 2</text><text class='ts tc' x='565' y='70'>Use remote gateways</text><rect class='box2' x='30' y='250' width='170' height='60' rx='6'/><text class='tb tc' x='115' y='285'>Spoke 3</text><rect class='warn' x='480' y='250' width='170' height='60' rx='6'/><text class='tb tc' x='565' y='275'>On-premises</text><text class='ts tc' x='565' y='295'>via VPN / ExpressRoute</text><line class='arrow' x1='200' y1='70' x2='250' y2='140' marker-end='url(#arr)'/><line class='arrow' x1='480' y1='70' x2='430' y2='140' marker-end='url(#arr)'/><line class='arrow' x1='200' y1='270' x2='250' y2='205' marker-end='url(#arr)'/><line class='arrow' x1='430' y1='205' x2='480' y2='270' marker-end='url(#arr)'/><text class='ts' x='230' y='245'>Spoke 1 et 2 ne se voient pas sans NVA</text></svg>",
+          "caption": "Les spokes atteignent l’on-premises par la gateway du hub ; entre eux, ils passent par un NVA."
+        },
+        {
+          "callout": "tip",
+          "html": "Retiens la paire : <em>gateway transit</em> se coche sur le <strong>hub</strong> (celui qui possède la gateway), <em>use remote gateways</em> sur le <strong>spoke</strong>."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : le VPC peering AWS est aussi non transitif. Le « hub » AWS passe plutôt par un <strong>Transit Gateway</strong>. Dans Azure, le hub-and-spoke utilise le peering + gateway transit, ou <strong>Azure Virtual WAN</strong> pour la version managée. Le VPC peering AWS n’a pas de notion de « use remote gateways »."
+        },
+        {
+          "h": "Peering ou VPN VNet-to-VNet ?",
+          "html": "<table><thead><tr><th></th><th>Peering</th><th>VPN VNet-to-VNet</th></tr></thead><tbody><tr><td>Chemin</td><td>Backbone Microsoft</td><td>Tunnel IPsec chiffré via VPN Gateway</td></tr><tr><td>Latence / débit</td><td>Faible latence, débit élevé</td><td>Limité par la SKU de gateway</td></tr><tr><td>Coût</td><td>Trafic facturé</td><td>Heures de gateway + trafic</td></tr><tr><td>Mise en place</td><td>Simple, pas de passerelle</td><td>Gateway des deux côtés</td></tr><tr><td>Chiffrement</td><td>Non géré par défaut</td><td>IPsec</td></tr></tbody></table><p>Réponse d’examen habituelle : <em>le plus simple et le moins cher</em> = peering ; <em>chiffrement IPsec exigé</em> = VPN.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : ajouter un espace d’adresses à un VNet déjà peeré ne suffit pas : il faut <strong>synchroniser</strong> le peering (<em>Sync</em>) pour que le pair connaisse la nouvelle plage."
+        }
+      ],
+      "awsBridge": "VPC peering → VNet peering : mêmes limites (non transitif, pas de chevauchement). Transit Gateway AWS ≈ hub VNet + gateway transit, ou Virtual WAN. Côté Azure, il faut aussi cocher Allow forwarded traffic pour le trafic relayé par un NVA, ce qui n’existe pas côté AWS.",
+      "keyPoints": [
+        "Peering régional (même région) ou global (régions différentes), possible entre abonnements et tenants.",
+        "Non transitif : A-B et B-C ne donnent pas A-C.",
+        "Statut Connected seulement quand les deux sens sont créés (sinon Initiated).",
+        "Gateway transit sur le hub, use remote gateways sur le spoke.",
+        "Allow forwarded traffic pour le trafic relayé par un NVA.",
+        "Pas de chevauchement d’adresses ; synchroniser après ajout d’un espace.",
+        "Peering : trafic facturé ; VPN VNet-to-VNet : chiffré mais plus lent et plus cher."
+      ],
+      "glossary": [
+        {
+          "term": "VNet peering",
+          "def": "Liaison privée entre deux VNets sur le backbone Microsoft."
+        },
+        {
+          "term": "Global VNet peering",
+          "def": "Peering entre deux VNets de régions différentes."
+        },
+        {
+          "term": "Hub-and-spoke",
+          "def": "Topologie avec un VNet central de services partagés et des VNets périphériques."
+        },
+        {
+          "term": "Gateway transit",
+          "def": "Permet à un VNet pair d’utiliser la gateway VPN/ExpressRoute du hub."
+        },
+        {
+          "term": "NVA",
+          "def": "Network Virtual Appliance : VM réseau (pare-feu, routeur) qui relaie du trafic."
+        }
+      ],
+      "lab": {
+        "title": "Peering entre deux VNets et test de connectivité",
+        "goal": "Créer deux VNets, les peerer, tester ping/HTTP, puis observer l’échec du peering avec chevauchement.",
+        "cost": "~0,10 € pour 2 petites VMs B1s supprimées dans l’heure ; peering sans coût notable pour un test",
+        "steps": [
+          "Crée vnet-a (10.1.0.0/16) et vnet-b (10.2.0.0/16) avec une VM Linux dans chacun.",
+          "Dans vnet-a : Peerings > Add, en créant aussi le lien inverse (portail).",
+          "Vérifie que le statut passe à Connected.",
+          "Depuis vm-a, ping/curl l’IP privée de vm-b (autorise ICMP/HTTP via NSG si nécessaire).",
+          "Crée vnet-c en 10.1.5.0/24 et tente le peering avec vnet-a : l’erreur de chevauchement apparaît."
+        ],
+        "cli": "az group create -n rg-lab-peer -l westeurope\naz network vnet create -g rg-lab-peer -n vnet-a --address-prefixes 10.1.0.0/16 --subnet-name s1 --subnet-prefixes 10.1.0.0/24\naz network vnet create -g rg-lab-peer -n vnet-b --address-prefixes 10.2.0.0/16 --subnet-name s1 --subnet-prefixes 10.2.0.0/24\naz network vnet peering create -g rg-lab-peer -n a-to-b --vnet-name vnet-a --remote-vnet vnet-b --allow-vnet-access\naz network vnet peering create -g rg-lab-peer -n b-to-a --vnet-name vnet-b --remote-vnet vnet-a --allow-vnet-access\naz network vnet peering list -g rg-lab-peer --vnet-name vnet-a -o table",
+        "cleanup": "az group delete -n rg-lab-peer --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_05-Implement_Intersite_Connectivity.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Peering de réseaux virtuels",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-network-peering-overview"
+        },
+        {
+          "t": "Microsoft Learn — Gérer le peering",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-network-manage-peering"
+        },
+        {
+          "t": "Microsoft Learn — Architecture hub-and-spoke",
+          "u": "https://learn.microsoft.com/fr-fr/azure/architecture/networking/architecture/hub-spoke"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Le peering est-il transitif ?",
+          "a": "Non : A-B et B-C ne donnent pas A-C."
+        },
+        {
+          "q": "Peering global ?",
+          "a": "Entre VNets de régions différentes."
+        },
+        {
+          "q": "Statut quand un seul sens est créé ?",
+          "a": "Initiated."
+        },
+        {
+          "q": "Statut quand les deux sens existent ?",
+          "a": "Connected."
+        },
+        {
+          "q": "Contrainte d’adressage pour un peering ?",
+          "a": "Aucun chevauchement entre les espaces d’adresses."
+        },
+        {
+          "q": "Option à cocher sur le hub pour partager sa gateway ?",
+          "a": "Allow gateway transit."
+        },
+        {
+          "q": "Option à cocher sur le spoke ?",
+          "a": "Use remote gateways."
+        },
+        {
+          "q": "Allow forwarded traffic sert à quoi ?",
+          "a": "Accepter du trafic relayé par un NVA qui n’a pas pour origine le VNet pair."
+        },
+        {
+          "q": "Que faire après ajout d’un espace d’adresses à un VNet peeré ?",
+          "a": "Synchroniser le peering."
+        },
+        {
+          "q": "Le trafic de peering est-il gratuit ?",
+          "a": "Non, facturé par Go entrant et sortant (plus cher en global)."
+        },
+        {
+          "q": "Peering ou VPN VNet-to-VNet : le moins cher et le plus simple ?",
+          "a": "Peering."
+        },
+        {
+          "q": "Peering possible entre tenants différents ?",
+          "a": "Oui, avec les permissions adéquates des deux côtés."
+        }
+      ],
+      "id": "vn-02",
+      "quiz": [
+        {
+          "id": "vn-02-q1",
+          "type": "single",
+          "q": "VNet1 est en peering avec VNet2, et VNet2 avec VNet3. Une VM de VNet1 doit joindre une VM de VNet3. Que faut-il faire de plus simple ?",
+          "choices": [
+            "Rien : le peering est transitif",
+            "Créer un peering direct VNet1-VNet3",
+            "Déployer une VPN Gateway dans VNet2",
+            "Changer les adresses de VNet3"
+          ],
+          "answer": 1,
+          "explain": "Le peering est non transitif ; la solution la plus simple est un peering direct. Une VPN Gateway est inutilement complexe, et l’adressage n’est pas en cause."
+        },
+        {
+          "id": "vn-02-q2",
+          "type": "single",
+          "q": "Tu crées un peering de VNet1 vers VNet2 en CLI, sans créer le lien inverse. Quel est le statut ?",
+          "choices": [
+            "Connected",
+            "Initiated",
+            "Disconnected",
+            "Failed"
+          ],
+          "answer": 1,
+          "explain": "Un seul sens créé = Initiated. Connected exige les deux liens ; Disconnected arrive quand un lien est supprimé."
+        },
+        {
+          "id": "vn-02-q3",
+          "type": "single",
+          "q": "VNet1 (10.0.0.0/16, East US) doit être relié à VNet2 (10.0.0.0/24, West Europe). Quelle est la solution ?",
+          "choices": [
+            "Peering global",
+            "Peering régional",
+            "Changer l’adressage de l’un des VNets puis peerer",
+            "Ajouter un NSG"
+          ],
+          "answer": 2,
+          "explain": "Les espaces se chevauchent : peering impossible quelle que soit la région. Il faut changer l’adressage."
+        },
+        {
+          "id": "vn-02-q4",
+          "type": "single",
+          "q": "Un hub possède une VPN Gateway. Tu veux que les spokes l’utilisent pour joindre l’on-premises. Que configures-tu ?",
+          "choices": [
+            "Use remote gateways sur le hub",
+            "Allow gateway transit sur le hub et Use remote gateways sur les spokes",
+            "Allow forwarded traffic sur le hub uniquement",
+            "Une gateway dans chaque spoke"
+          ],
+          "answer": 1,
+          "explain": "Le hub partage (gateway transit), les spokes utilisent (remote gateways). Inverser l’un casse la logique ; forwarded traffic concerne le trafic relayé."
+        },
+        {
+          "id": "vn-02-q5",
+          "type": "multi",
+          "q": "Quelles deux affirmations sur le peering sont vraies ? (Choisis 2 réponses)",
+          "choices": [
+            "Il peut relier des VNets de tenants différents",
+            "Il est transitif",
+            "Le trafic entre pairs est facturé",
+            "Il chiffre le trafic en IPsec"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Peering inter-tenants possible et trafic facturé. Il n’est pas transitif et n’utilise pas IPsec."
+        },
+        {
+          "id": "vn-02-q6",
+          "type": "single",
+          "q": "Des spokes doivent communiquer via un Azure Firewall dans le hub. Quel paramètre du peering est indispensable côté hub-spoke ?",
+          "choices": [
+            "Allow forwarded traffic",
+            "Allow gateway transit",
+            "Use remote gateways",
+            "Disable BGP route propagation"
+          ],
+          "answer": 0,
+          "explain": "Le trafic relayé par le firewall n’a pas son origine dans le VNet pair : Allow forwarded traffic. Les autres concernent les gateways."
+        },
+        {
+          "id": "vn-02-q7",
+          "type": "yesno",
+          "q": "Your company has VNet1 peered with VNet2 (Connected). Évalue chaque énoncé.",
+          "statements": [
+            "Le peering fonctionne entre deux abonnements",
+            "Une VM de VNet1 peut joindre un VNet3 peeré uniquement à VNet2",
+            "Un VPN VNet-to-VNet est moins cher qu’un peering"
+          ],
+          "answer": [
+            true,
+            false,
+            false
+          ],
+          "explain": "Inter-abonnements : oui. Non transitif : non. Le VPN coûte plus (gateway) : faux."
+        },
+        {
+          "id": "vn-02-q8",
+          "type": "single",
+          "q": "Tu dois relier deux VNets avec chiffrement IPsec obligatoire. Que choisis-tu ?",
+          "choices": [
+            "Peering régional",
+            "Peering global",
+            "VPN Gateway VNet-to-VNet",
+            "Service endpoints"
+          ],
+          "answer": 2,
+          "explain": "Seule la connexion VPN chiffre en IPsec. Le peering et les service endpoints ne le font pas."
+        }
+      ]
+    },
+    {
+      "title": "NSG et ASG : filtrer le trafic",
+      "minutes": 35,
+      "hook": "Le NSG, c’est le vigile de l’immeuble : il regarde chaque visiteur (paquet) avec une liste de consignes numérotées. Il lit la liste par ordre de numéro, applique la première consigne qui correspond, et ignore le reste. Il y a un vigile à la porte de l’étage (subnet) et un autre à la porte de l’appartement (NIC) : le visiteur doit passer les deux.",
+      "objectives": [
+        "Dire où s’associe un NSG et dans quel ordre il est évalué",
+        "Lire une liste de règles et décider si un paquet passe",
+        "Connaître les règles par défaut et les service tags",
+        "Utiliser des ASG pour écrire des règles par rôle",
+        "Diagnostiquer avec effective security rules et IP flow verify"
+      ],
+      "sections": [
+        {
+          "h": "NSG : où et comment ?",
+          "html": "<p>Un <strong>Network Security Group (NSG)</strong> est un pare-feu réseau <strong>stateful</strong> de couche 3/4 : une liste de règles qui autorisent ou refusent le trafic. Il s’associe à un <strong>subnet</strong> et/ou à une <strong>NIC</strong> (jamais directement à une VM). Un NSG peut servir plusieurs subnets/NICs, mais un subnet ou une NIC n’a qu’un NSG.</p><ul><li><strong>Entrant</strong> : NSG du subnet d’abord, puis NSG de la NIC.</li><li><strong>Sortant</strong> : NSG de la NIC d’abord, puis NSG du subnet.</li><li>Il faut que <em>les deux</em> autorisent : un seul refus suffit à bloquer.</li><li>Stateful : si la requête est autorisée, la réponse est autorisée automatiquement.</li></ul>"
+        },
+        {
+          "h": "Schéma : ordre d’évaluation",
+          "svg": "<svg viewBox='0 0 680 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Ordre d’évaluation des NSG : entrant puis sortant'><rect class='warn' x='20' y='30' width='110' height='60' rx='6'/><text class='tb tc' x='75' y='66'>Internet</text><rect class='net' x='190' y='30' width='130' height='60' rx='6'/><text class='tb tc' x='255' y='56'>NSG subnet</text><text class='ts tc' x='255' y='76'>évalué en 1er</text><rect class='net' x='380' y='30' width='130' height='60' rx='6'/><text class='tb tc' x='445' y='56'>NSG NIC</text><text class='ts tc' x='445' y='76'>évalué en 2e</text><rect class='box2' x='570' y='30' width='90' height='60' rx='6'/><text class='tb tc' x='615' y='66'>VM</text><line class='arrow' x1='130' y1='60' x2='190' y2='60' marker-end='url(#arr)'/><line class='arrow' x1='320' y1='60' x2='380' y2='60' marker-end='url(#arr)'/><line class='arrow' x1='510' y1='60' x2='570' y2='60' marker-end='url(#arr)'/><text class='tb' x='20' y='118'>Entrant (Internet vers VM)</text><rect class='box2' x='20' y='150' width='90' height='60' rx='6'/><text class='tb tc' x='65' y='186'>VM</text><rect class='net' x='130' y='150' width='130' height='60' rx='6'/><text class='tb tc' x='195' y='176'>NSG NIC</text><text class='ts tc' x='195' y='196'>évalué en 1er</text><rect class='net' x='320' y='150' width='130' height='60' rx='6'/><text class='tb tc' x='385' y='176'>NSG subnet</text><text class='ts tc' x='385' y='196'>évalué en 2e</text><rect class='warn' x='510' y='150' width='110' height='60' rx='6'/><text class='tb tc' x='565' y='186'>Internet</text><line class='arrow' x1='110' y1='180' x2='130' y2='180' marker-end='url(#arr)'/><line class='arrow' x1='260' y1='180' x2='320' y2='180' marker-end='url(#arr)'/><line class='arrow' x1='450' y1='180' x2='510' y2='180' marker-end='url(#arr)'/><text class='tb' x='20' y='140'>Sortant (VM vers Internet)</text><text class='ts' x='20' y='240'>Un refus à n’importe quelle étape bloque le paquet. Les deux NSG doivent autoriser.</text></svg>",
+          "caption": "Entrant : subnet puis NIC. Sortant : NIC puis subnet."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : le NSG du subnet autorise 80, la NIC n’a aucun NSG : le trafic passe. Mais si la NIC a un NSG sans règle pour 80, la règle par défaut <code>DenyAllInBound</code> bloque. <strong>Les deux niveaux se cumulent</strong>."
+        },
+        {
+          "h": "Les règles : 5-tuple et priorité",
+          "html": "<p>Une règle est définie par <strong>source</strong> (IP, CIDR, service tag, ASG), <strong>port source</strong>, <strong>destination</strong>, <strong>port destination</strong>, <strong>protocole</strong> (TCP, UDP, ICMP, Any) + <strong>action</strong> (Allow/Deny) + <strong>priorité</strong> + <strong>direction</strong>.</p><ul><li>Priorité personnalisée : <code>100</code> à <code>4096</code>.</li><li><span class='hl'>Le plus petit nombre gagne</span> ; à la première correspondance, l’évaluation s’arrête.</li><li>Règles par défaut non supprimables, priorités 65000+.</li></ul>"
+        },
+        {
+          "h": "Schéma : lecture d’une liste de règles",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Règles NSG par priorité : première correspondance'><rect class='box' x='20' y='20' width='640' height='30' rx='6'/><text class='tb' x='30' y='40'>Prio</text><text class='tb' x='90' y='40'>Nom</text><text class='tb' x='270' y='40'>Source</text><text class='tb' x='390' y='40'>Port</text><text class='tb' x='470' y='40'>Proto</text><text class='tb' x='560' y='40'>Action</text><rect class='ok' x='20' y='56' width='640' height='28' rx='6'/><text class='tm' x='30' y='75'>100</text><text class='t' x='90' y='75'>Allow-HTTPS</text><text class='t' x='270' y='75'>Internet</text><text class='t' x='390' y='75'>443</text><text class='t' x='470' y='75'>TCP</text><text class='tb' x='560' y='75'>Allow</text><rect class='ko' x='20' y='88' width='640' height='28' rx='6'/><text class='tm' x='30' y='107'>200</text><text class='t' x='90' y='107'>Deny-RDP</text><text class='t' x='270' y='107'>Internet</text><text class='t' x='390' y='107'>3389</text><text class='t' x='470' y='107'>TCP</text><text class='tb' x='560' y='107'>Deny</text><rect class='ok' x='20' y='120' width='640' height='28' rx='6'/><text class='tm' x='30' y='139'>300</text><text class='t' x='90' y='139'>Allow-SSH-Admin</text><text class='t' x='270' y='139'>203.0.113.0/24</text><text class='t' x='390' y='139'>22</text><text class='t' x='470' y='139'>TCP</text><text class='tb' x='560' y='139'>Allow</text><rect class='box2' x='20' y='152' width='640' height='28' rx='6'/><text class='tm' x='30' y='171'>65000</text><text class='t' x='90' y='171'>AllowVnetInBound</text><text class='t' x='270' y='171'>VirtualNetwork</text><text class='t' x='390' y='171'>tous</text><text class='t' x='470' y='171'>tous</text><text class='tb' x='560' y='171'>Allow</text><rect class='box2' x='20' y='184' width='640' height='28' rx='6'/><text class='tm' x='30' y='203'>65500</text><text class='t' x='90' y='203'>DenyAllInBound</text><text class='t' x='270' y='203'>tous</text><text class='t' x='390' y='203'>tous</text><text class='t' x='470' y='203'>tous</text><text class='tb' x='560' y='203'>Deny</text><text class='t' x='20' y='240'>Paquet 1 : Internet vers 443/TCP : prio 100 correspond, Allow, on s’arrête.</text><text class='t' x='20' y='264'>Paquet 2 : Internet vers 3389/TCP : prio 200, Deny, on s’arrête.</text><text class='t' x='20' y='288'>Paquet 3 : Internet vers 8080/TCP : rien de 100 à 300, DenyAllInBound (65500).</text><text class='ts' x='20' y='314'>Le plus petit numéro gagne ; une fois une règle appliquée, les suivantes ne sont plus lues.</text></svg>",
+          "caption": "Trois paquets, trois résultats : on lit de haut en bas et on s’arrête à la première règle qui correspond."
+        },
+        {
+          "h": "Règles par défaut",
+          "html": "<table><thead><tr><th>Direction</th><th>Prio</th><th>Nom</th><th>Effet</th></tr></thead><tbody><tr><td>Entrant</td><td>65000</td><td>AllowVnetInBound</td><td>Autorise VirtualNetwork vers VirtualNetwork</td></tr><tr><td>Entrant</td><td>65001</td><td>AllowAzureLoadBalancerInBound</td><td>Autorise les sondes du Load Balancer</td></tr><tr><td>Entrant</td><td>65500</td><td>DenyAllInBound</td><td>Refuse tout le reste</td></tr><tr><td>Sortant</td><td>65000</td><td>AllowVnetOutBound</td><td>VirtualNetwork vers VirtualNetwork</td></tr><tr><td>Sortant</td><td>65001</td><td>AllowInternetOutBound</td><td>Vers Internet</td></tr><tr><td>Sortant</td><td>65500</td><td>DenyAllOutBound</td><td>Refuse le reste</td></tr></tbody></table><p>Conséquence : <strong>Internet vers VM</strong> est bloqué par défaut ; <strong>VM vers Internet</strong> est autorisé (côté NSG) ; <strong>VNet vers VNet</strong> (y compris peerés) est autorisé.</p>"
+        },
+        {
+          "callout": "tip",
+          "html": "Pour <em>bloquer</em> un trafic autorisé par défaut (ex. VNet vers VNet), crée une règle Deny avec une priorité plus petite (ex. 100-4096) : tu ne peux pas modifier les règles par défaut, mais tu peux les surcharger."
+        },
+        {
+          "h": "Service tags",
+          "html": "<p>Un <strong>service tag</strong> regroupe les préfixes IP d’un service Azure, maintenus par Microsoft : <code>Internet</code>, <code>VirtualNetwork</code> (espace du VNet, VNets peerés, on-premises connecté), <code>AzureLoadBalancer</code>, <code>Storage</code>, <code>Sql</code>, <code>AzureCloud</code>, etc. Tu évites de gérer des listes d’IP qui changent.</p>"
+        },
+        {
+          "h": "Application Security Groups (ASG)",
+          "html": "<p>Un <strong>ASG</strong> regroupe des NIC par <strong>rôle applicatif</strong> (web, app, db). Tu l’utilises comme source ou destination dans une règle : plus besoin de gérer des IP. Ajouter une VM au rôle = rattacher sa NIC à l’ASG.</p><ul><li>Les NIC d’un ASG doivent être dans le même VNet.</li><li>Source et destination d’une règle doivent être dans le même VNet.</li></ul>"
+        },
+        {
+          "h": "Schéma : règles par ASG",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Application Security Groups : règles par rôle'><rect class='net' x='20' y='20' width='640' height='260' rx='6'/><text class='tb' x='34' y='44'>VNet / un seul NSG</text><rect class='st' x='50' y='70' width='170' height='90' rx='6'/><text class='tb tc' x='135' y='96'>ASG-web</text><rect class='box' x='62' y='110' width='70' height='36' rx='6'/><text class='ts tc' x='97' y='133'>vm-web1</text><rect class='box' x='140' y='110' width='70' height='36' rx='6'/><text class='ts tc' x='175' y='133'>vm-web2</text><rect class='cp' x='260' y='70' width='170' height='90' rx='6'/><text class='tb tc' x='345' y='96'>ASG-app</text><rect class='box' x='272' y='110' width='70' height='36' rx='6'/><text class='ts tc' x='307' y='133'>vm-app1</text><rect class='box' x='350' y='110' width='70' height='36' rx='6'/><text class='ts tc' x='385' y='133'>vm-app2</text><rect class='id' x='470' y='70' width='170' height='90' rx='6'/><text class='tb tc' x='555' y='96'>ASG-db</text><rect class='box' x='520' y='110' width='70' height='36' rx='6'/><text class='ts tc' x='555' y='133'>vm-sql</text><line class='arrow' x1='220' y1='115' x2='260' y2='115' marker-end='url(#arr)'/><line class='arrow' x1='430' y1='115' x2='470' y2='115' marker-end='url(#arr)'/><rect class='box2' x='50' y='190' width='590' height='70' rx='6'/><text class='tm' x='62' y='214'>Prio 100  Allow  ASG-web  vers  ASG-app  port 8080</text><text class='tm' x='62' y='238'>Prio 110  Allow  ASG-app  vers  ASG-db   port 1433</text></svg>",
+          "caption": "Deux règles suffisent pour trois tiers, quel que soit le nombre de VMs."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : le Security Group est stateful, au niveau de l’interface, <em>allow uniquement</em>, sans priorité. Le NSG Azure est stateful aussi, mais a des règles <strong>Deny</strong> et des <strong>priorités</strong>. NACL AWS (subnet, stateless, numérotée, allow+deny) ≈ le NSG associé au subnet, avec la différence que le NSG est <em>stateful</em>. L’ASG ressemble à un SG qui sert de source dans une règle d’un autre SG."
+        },
+        {
+          "h": "Diagnostic : effective security rules et IP flow verify",
+          "html": "<ul><li><strong>Effective security rules</strong> (sur une NIC) : la fusion de toutes les règles du NSG subnet et du NSG NIC. Portail : VM &gt; Networking, ou NIC &gt; Effective security rules.</li><li><strong>IP flow verify</strong> (<em>Network Watcher</em>) : tu donnes VM, direction, protocole, IP/ports locaux et distants ; il répond Allow/Deny et <strong>nomme la règle</strong> responsable.</li><li><strong>NSG diagnostic</strong> : même idée, sur une cible.</li></ul><p>Les journaux de flux (flow logs) enregistrent le trafic ; les NSG flow logs sont remplacés progressivement par les <strong>VNet flow logs</strong>.</p>"
+        },
+        {
+          "h": "Exercice : ce paquet passe-t-il ?",
+          "html": "<p>Règles entrantes du NSG (voir schéma de règles plus haut) : 100 Allow 443/TCP Internet ; 200 Deny 3389/TCP Internet ; 300 Allow 22/TCP de 203.0.113.0/24 ; défauts 65000/65500. Décide :</p><ol><li>Internet 198.51.100.7 vers 443/TCP ? <strong>Passe</strong> (prio 100).</li><li>203.0.113.9 vers 22/TCP ? <strong>Passe</strong> (prio 300).</li><li>198.51.100.7 vers 22/TCP ? <strong>Bloqué</strong> (aucune règle, DenyAllInBound).</li><li>VM du même VNet vers 3389/TCP ? <strong>Passe</strong> : 200 vise la source <code>Internet</code>, pas VirtualNetwork ; AllowVnetInBound s’applique.</li><li>Internet vers 443/UDP ? <strong>Bloqué</strong> : la règle 100 est TCP seulement.</li></ol>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : une règle Allow à priorité 500 est <em>sans effet</em> si une règle Deny de priorité 400 correspond au même trafic. Quand un énoncé t’affiche deux règles contradictoires, compare les numéros, pas l’ordre d’affichage."
+        }
+      ],
+      "awsBridge": "Security Group ≈ NSG au niveau de la NIC (stateful), mais le NSG a des règles Deny et des priorités. NACL ≈ NSG au niveau du subnet, sauf qu’il est stateless et à numéros dans AWS (le NSG Azure est stateful). Par défaut AWS refuse l’entrant et autorise le sortant ; Azure aussi (DenyAllInBound / AllowInternetOutBound), mais en plus autorise tout le trafic interne au VNet.",
+      "keyPoints": [
+        "NSG = règles stateful, associé à un subnet et/ou une NIC.",
+        "Entrant : NSG subnet puis NIC. Sortant : NIC puis subnet. Les deux doivent autoriser.",
+        "Priorité 100-4096 ; plus petit numéro gagne ; arrêt à la première correspondance.",
+        "Défauts : AllowVnetInBound 65000, AllowAzureLoadBalancerInBound 65001, DenyAllInBound 65500.",
+        "Service tags (Internet, VirtualNetwork, AzureLoadBalancer, Storage...) évitent les listes d’IP.",
+        "ASG : règles par rôle plutôt que par IP.",
+        "Diagnostic : effective security rules et IP flow verify (Network Watcher)."
+      ],
+      "glossary": [
+        {
+          "term": "NSG",
+          "def": "Network Security Group : liste de règles de filtrage L3/L4 stateful."
+        },
+        {
+          "term": "ASG",
+          "def": "Application Security Group : regroupement logique de NIC utilisable dans une règle."
+        },
+        {
+          "term": "Service tag",
+          "def": "Groupe de préfixes IP d’un service Azure géré par Microsoft."
+        },
+        {
+          "term": "Stateful",
+          "def": "Le retour d’une connexion autorisée est autorisé automatiquement."
+        },
+        {
+          "term": "IP flow verify",
+          "def": "Outil Network Watcher qui teste si un flux est autorisé ou refusé."
+        },
+        {
+          "term": "5-tuple",
+          "def": "Source, port source, destination, port destination, protocole."
+        }
+      ],
+      "lab": {
+        "title": "Filtrer le trafic avec NSG et ASG",
+        "goal": "Créer deux ASG et un NSG, autoriser HTTP depuis Internet vers web, tester avec IP flow verify.",
+        "cost": "~0,10 € (2 VMs B1s supprimées dans l’heure) ; NSG et ASG gratuits",
+        "steps": [
+          "Crée vnet-lab avec un subnet snet-app et deux VMs sans IP publique.",
+          "Crée deux ASG : asg-web, asg-mgmt ; rattache les NIC.",
+          "Crée un NSG, associe-le au subnet. Ajoute une règle 100 Allow 80,443 vers asg-web depuis Internet.",
+          "Ajoute une règle 110 Deny 3389 depuis Internet, puis observe la règle par défaut.",
+          "Network Watcher > IP flow verify : teste Inbound TCP vers 80 puis 22 et lis le nom de la règle.",
+          "Regarde Effective security rules sur une NIC."
+        ],
+        "cli": "az group create -n rg-lab-nsg -l westeurope\naz network asg create -g rg-lab-nsg -n asg-web\naz network nsg create -g rg-lab-nsg -n nsg-app\naz network nsg rule create -g rg-lab-nsg --nsg-name nsg-app -n allow-web --priority 100 --direction Inbound --access Allow --protocol Tcp --source-address-prefixes Internet --destination-asgs asg-web --destination-port-ranges 80 443\naz network nsg rule create -g rg-lab-nsg --nsg-name nsg-app -n deny-rdp --priority 110 --direction Inbound --access Deny --protocol Tcp --source-address-prefixes Internet --destination-address-prefixes '*' --destination-port-ranges 3389\naz network vnet subnet update -g rg-lab-nsg --vnet-name vnet-lab -n snet-app --network-security-group nsg-app\naz network watcher test-ip-flow -g rg-lab-nsg --vm vm1 --direction Inbound --protocol TCP --local 10.0.1.4:80 --remote 203.0.113.5:60000\naz network nic list-effective-nsg -g rg-lab-nsg -n vm1VMNic",
+        "cleanup": "az group delete -n rg-lab-nsg --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_04-Implement_Virtual_Networking.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Groupes de sécurité réseau",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/network-security-groups-overview"
+        },
+        {
+          "t": "Microsoft Learn — Application Security Groups",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/application-security-groups"
+        },
+        {
+          "t": "Microsoft Learn — IP flow verify",
+          "u": "https://learn.microsoft.com/fr-fr/azure/network-watcher/ip-flow-verify-overview"
+        },
+        {
+          "t": "Microsoft Learn — Service tags",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/service-tags-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Où s’associe un NSG ?",
+          "a": "À un subnet et/ou une NIC."
+        },
+        {
+          "q": "Ordre d’évaluation entrant ?",
+          "a": "NSG du subnet puis NSG de la NIC."
+        },
+        {
+          "q": "Ordre d’évaluation sortant ?",
+          "a": "NSG de la NIC puis NSG du subnet."
+        },
+        {
+          "q": "Plage de priorité des règles personnalisées ?",
+          "a": "100 à 4096."
+        },
+        {
+          "q": "Quelle règle gagne en cas de conflit ?",
+          "a": "Celle au plus petit numéro de priorité."
+        },
+        {
+          "q": "DenyAllInBound : priorité ?",
+          "a": "65500."
+        },
+        {
+          "q": "AllowVnetInBound : priorité ?",
+          "a": "65000."
+        },
+        {
+          "q": "À quoi sert AllowAzureLoadBalancerInBound ?",
+          "a": "Laisse passer les sondes de santé du Load Balancer (65001)."
+        },
+        {
+          "q": "Un NSG est-il stateful ?",
+          "a": "Oui : la réponse à un flux autorisé est autorisée."
+        },
+        {
+          "q": "Qu’est-ce qu’un service tag ?",
+          "a": "Un groupe de préfixes IP d’un service Azure géré par Microsoft."
+        },
+        {
+          "q": "Rôle d’un ASG ?",
+          "a": "Grouper des NIC par rôle pour les utiliser dans des règles."
+        },
+        {
+          "q": "Outil pour savoir quelle règle bloque un flux ?",
+          "a": "IP flow verify (Network Watcher)."
+        }
+      ],
+      "id": "vn-03",
+      "quiz": [
+        {
+          "id": "vn-03-q1",
+          "type": "single",
+          "q": "Un paquet arrive d’Internet vers une VM. Un NSG est associé au subnet et un autre à la NIC. Dans quel ordre sont-ils évalués ?",
+          "choices": [
+            "NIC puis subnet",
+            "Subnet puis NIC",
+            "Les deux en parallèle, le plus permissif gagne",
+            "Seul le NSG de la NIC compte"
+          ],
+          "answer": 1,
+          "explain": "Entrant : subnet puis NIC. Les deux doivent autoriser ; il n’y a ni « plus permissif » ni exclusivité de la NIC."
+        },
+        {
+          "id": "vn-03-q2",
+          "type": "single",
+          "q": "Un NSG a la règle 100 Deny TCP 80 depuis Internet et la règle 200 Allow TCP 80 depuis Internet. Un client Internet se connecte au port 80. Résultat ?",
+          "choices": [
+            "Autorisé",
+            "Refusé",
+            "Autorisé seulement en HTTPS",
+            "Dépend de l’ordre de création"
+          ],
+          "answer": 1,
+          "explain": "Le plus petit numéro (100, Deny) gagne et l’évaluation s’arrête. L’ordre de création ne compte pas."
+        },
+        {
+          "id": "vn-03-q3",
+          "type": "multi",
+          "q": "Quelles deux règles par défaut existent pour le trafic entrant d’un NSG ? (Choisis 2 réponses)",
+          "choices": [
+            "AllowVnetInBound",
+            "AllowInternetInBound",
+            "DenyAllInBound",
+            "AllowStorageInBound"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "AllowVnetInBound (65000) et DenyAllInBound (65500), plus AllowAzureLoadBalancerInBound. Il n’y a pas d’autorisation entrante depuis Internet."
+        },
+        {
+          "id": "vn-03-q4",
+          "type": "yesno",
+          "q": "Your company has a NSG with rules 100 Allow 443/TCP Internet, 200 Deny 3389/TCP Internet and the default rules. Le trafic entrant décrit passe-t-il ?",
+          "statements": [
+            "Internet vers 443/TCP",
+            "Internet vers 8080/TCP",
+            "Une VM du même VNet vers 3389/TCP"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "443 autorisé (100). 8080 tombe sur DenyAllInBound. La règle 200 vise Internet : le trafic VNet est autorisé par AllowVnetInBound."
+        },
+        {
+          "id": "vn-03-q5",
+          "type": "single",
+          "q": "Tu gères 30 VMs web et 10 VMs de base de données. Tu veux autoriser les web vers les bases sur 1433 sans lister des IP. Que fais-tu ?",
+          "choices": [
+            "Un service tag Sql",
+            "Deux ASG (web, db) et une règle ASG vers ASG",
+            "Un NSG par VM",
+            "Une UDR"
+          ],
+          "answer": 1,
+          "explain": "Les ASG regroupent les NIC par rôle. Le tag Sql désigne des services PaaS Azure, pas tes VMs ; une UDR route, elle ne filtre pas."
+        },
+        {
+          "id": "vn-03-q6",
+          "type": "single",
+          "q": "Une VM ne répond plus sur le port 80. Tu veux savoir quelle règle NSG bloque le flux. Quel outil utilises-tu ?",
+          "choices": [
+            "Connection Monitor",
+            "IP flow verify",
+            "Azure Advisor",
+            "Traffic Analytics"
+          ],
+          "answer": 1,
+          "explain": "IP flow verify indique Allow/Deny et le nom de la règle. Connection Monitor teste la connectivité mais ne nomme pas la règle de blocage."
+        },
+        {
+          "id": "vn-03-q7",
+          "type": "single",
+          "q": "Le NSG du subnet autorise RDP depuis Internet. La NIC a son propre NSG sans règle RDP. Que se passe-t-il pour une connexion RDP depuis Internet ?",
+          "choices": [
+            "Elle passe",
+            "Elle est bloquée par DenyAllInBound du NSG de la NIC",
+            "Elle passe car le subnet est évalué en premier",
+            "Elle est bloquée par le NSG du subnet"
+          ],
+          "answer": 1,
+          "explain": "Les deux NSG s’appliquent : celui de la NIC refuse par défaut. Le premier évalué ne « gagne » pas : il faut deux autorisations."
+        },
+        {
+          "id": "vn-03-q8",
+          "type": "order",
+          "q": "Classe les étapes d’évaluation d’un paquet entrant depuis Internet.",
+          "items": [
+            "Le paquet atteint le NSG du subnet",
+            "Les règles du subnet sont lues par priorité croissante jusqu’à une correspondance",
+            "Le NSG de la NIC applique le même principe",
+            "Le paquet atteint la VM s’il a été autorisé deux fois"
+          ],
+          "explain": "Subnet d’abord, puis NIC ; chaque NSG s’arrête à la première correspondance et les deux doivent autoriser."
+        },
+        {
+          "id": "vn-03-q9",
+          "type": "single",
+          "q": "Une VM ne doit pouvoir joindre en sortie que Azure Storage. Quelle règle sortante crées-tu en prio 100 en plus d’un Deny Internet ?",
+          "choices": [
+            "Allow vers le service tag Storage",
+            "Allow vers VirtualNetwork",
+            "Allow vers AzureLoadBalancer",
+            "Deny vers Storage"
+          ],
+          "answer": 0,
+          "explain": "Le tag Storage évite de lister les IP. Les autres tags ne correspondent pas à Storage."
+        },
+        {
+          "id": "vn-03-q10",
+          "type": "multi",
+          "q": "Quelles deux affirmations sur les NSG sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Un NSG est stateful",
+            "Une règle à priorité 4096 est lue avant une règle à priorité 100",
+            "Un NSG peut être associé à un subnet",
+            "Un NSG s’associe à un Resource Group"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Stateful et associable à un subnet. 100 est lu avant 4096 ; un NSG ne s’associe pas à un RG."
+        }
+      ]
+    },
+    {
+      "title": "Routage dans Azure : routes système et UDR",
+      "minutes": 30,
+      "hook": "Les routes, ce sont les panneaux indicateurs de l’immeuble. Azure en pose déjà : « étage voisin par là, sortie par là ». Avec une UDR, tu poses tes propres panneaux, par exemple « toute sortie passe d’abord par la guérite de sécurité ». Le visiteur suit toujours le panneau le plus précis ; à précision égale, ton panneau prime sur celui d’Azure.",
+      "objectives": [
+        "Lister les routes système par défaut",
+        "Créer et associer une route table (UDR)",
+        "Prévoir la route retenue (longest prefix match puis UDR > BGP > système)",
+        "Forcer le trafic via un NVA ou Azure Firewall en pensant à IP forwarding",
+        "Diagnostiquer avec effective routes et next hop"
+      ],
+      "sections": [
+        {
+          "h": "Routes système",
+          "html": "<p>Chaque subnet reçoit automatiquement des <strong>routes système</strong> : pas de route table à créer pour que les VMs d’un VNet se parlent ou sortent.</p><ul><li>Préfixe du VNet : next hop <strong>Virtual network</strong>.</li><li><code>0.0.0.0/0</code> : next hop <strong>Internet</strong>.</li><li><code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>100.64.0.0/10</code> : next hop <strong>None</strong> (trafic abandonné), sauf s’ils sont dans le VNet.</li></ul><p>D’autres routes s’ajoutent automatiquement : peering (next hop <em>VNet peering</em>), gateway VPN/ExpressRoute (next hop <em>Virtual network gateway</em>, apprises en BGP), service endpoints.</p>"
+        },
+        {
+          "h": "Les UDR : User Defined Routes",
+          "html": "<p>Une <strong>route table</strong> contient des <strong>UDR</strong> (préfixe + next hop type). Elle s’<strong>associe à un ou plusieurs subnets</strong> (pas à une NIC) ; un subnet n’a qu’une route table. Les next hops possibles :</p><table><thead><tr><th>Next hop type</th><th>Usage</th></tr></thead><tbody><tr><td><strong>Virtual appliance</strong></td><td>NVA ou Azure Firewall (IP privée)</td></tr><tr><td><strong>Virtual network gateway</strong></td><td>Vers VPN/ExpressRoute (ex. forced tunneling)</td></tr><tr><td><strong>Virtual network</strong></td><td>Rester dans le VNet</td></tr><tr><td><strong>Internet</strong></td><td>Sortie directe vers Internet</td></tr><tr><td><strong>None</strong></td><td>Bloquer (le trafic est abandonné)</td></tr></tbody></table>"
+        },
+        {
+          "h": "Schéma : routes système et UDR",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Routes système par défaut et table UDR'><rect class='box' x='20' y='20' width='310' height='150' rx='6'/><text class='tb' x='34' y='44'>Routes système (par défaut)</text><text class='tm' x='34' y='70'>10.0.0.0/16     VNet</text><text class='tm' x='34' y='92'>0.0.0.0/0       Internet</text><text class='tm' x='34' y='114'>10.0.0.0/8      None</text><text class='tm' x='34' y='136'>192.168.0.0/16  None</text><text class='ts' x='34' y='158'>Si le préfixe est dans le VNet, la route VNet l’emporte.</text><rect class='cp' x='350' y='20' width='310' height='150' rx='6'/><text class='tb' x='364' y='44'>Route table rt-spoke (UDR)</text><text class='tm' x='364' y='70'>0.0.0.0/0     Virtual appliance</text><text class='tm' x='364' y='92'>              10.0.100.4</text><text class='tm' x='364' y='114'>10.0.2.0/24  Virtual appliance</text><text class='tm' x='364' y='136'>              10.0.100.4</text><text class='ts' x='364' y='158'>Associée au subnet : Subnets > Associate</text><rect class='ok' x='20' y='200' width='640' height='80' rx='6'/><text class='tb' x='34' y='224'>Résultat pour une VM du subnet associé</text><text class='t' x='34' y='248'>Les UDR remplacent les routes système de même préfixe (0.0.0.0/0).</text><text class='t' x='34' y='268'>Le trafic interne VNet reste direct sauf préfixe plus précis dans l’UDR.</text></svg>",
+          "caption": "Une UDR avec le même préfixe remplace la route système."
+        },
+        {
+          "h": "Quelle route est retenue ?",
+          "html": "<ol><li><strong>Longest prefix match</strong> : la route au préfixe le plus long (le plus précis) gagne.</li><li>À préfixe identique : <strong>UDR &gt; BGP &gt; route système</strong>.</li></ol>"
+        },
+        {
+          "h": "Schéma : sélection de la route",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Sélection de la route : longest prefix match puis priorité'><text class='tb' x='20' y='26'>Destination du paquet : 10.0.2.5</text><rect class='box' x='20' y='44' width='640' height='30' rx='6'/><text class='tb' x='30' y='64'>Route</text><text class='tb' x='230' y='64'>Préfixe</text><text class='tb' x='400' y='64'>Origine</text><text class='tb' x='540' y='64'>Retenue ?</text><rect class='box2' x='20' y='78' width='640' height='28' rx='6'/><text class='t' x='30' y='97'>Système VNet</text><text class='tm' x='230' y='97'>10.0.0.0/16</text><text class='t' x='400' y='97'>System</text><text class='t' x='540' y='97'>non (/16)</text><rect class='box2' x='20' y='110' width='640' height='28' rx='6'/><text class='t' x='30' y='129'>UDR spoke</text><text class='tm' x='230' y='129'>10.0.2.0/24</text><text class='t' x='400' y='129'>User</text><text class='t' x='540' y='129'>oui (/24)</text><rect class='box2' x='20' y='142' width='640' height='28' rx='6'/><text class='t' x='30' y='161'>Route par défaut</text><text class='tm' x='230' y='161'>0.0.0.0/0</text><text class='t' x='400' y='161'>System</text><text class='t' x='540' y='161'>non (/0)</text><rect class='ok' x='20' y='194' width='640' height='90' rx='6'/><text class='tb' x='34' y='218'>Règle : 1) préfixe le plus long  2) si égalité : UDR > BGP > système</text><text class='t' x='34' y='244'>Même préfixe en UDR, BGP et système : l’UDR gagne.</text><text class='t' x='34' y='266'>Un /24 plus précis bat toujours un /16, quelle que soit l’origine.</text></svg>",
+          "caption": "Pour 10.0.2.5, le /24 de l’UDR bat le /16 système et le /0."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : on te donne une UDR <code>0.0.0.0/0</code> vers un NVA et on demande où va un paquet pour <code>10.0.0.5</code> du même VNet. Le /16 système est plus précis : <strong>le paquet reste dans le VNet</strong>, il ne passe pas par le NVA. Pour le forcer, il faut une UDR avec le préfixe exact."
+        },
+        {
+          "h": "Forcer le trafic via un NVA ou Azure Firewall",
+          "html": "<p>Scénario classique : tout le trafic des spokes doit passer par un pare-feu dans le hub.</p><ol><li>Route table avec <code>0.0.0.0/0</code> : next hop <strong>Virtual appliance</strong>, IP privée du NVA/firewall.</li><li>Associer la table aux subnets des spokes.</li><li>Sur un NVA VM : activer <strong>IP forwarding</strong> (NIC dans Azure <em>et</em> OS).</li><li>Si peering : <em>Allow forwarded traffic</em> sur les liens.</li></ol>"
+        },
+        {
+          "h": "Schéma : NVA et IP forwarding",
+          "svg": "<svg viewBox='0 0 680 320' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Forcer le trafic via un NVA : IP forwarding'><rect class='box2' x='20' y='40' width='150' height='70' rx='6'/><text class='tb tc' x='95' y='70'>Subnet spoke</text><text class='ts tc' x='95' y='92'>UDR 0.0.0.0/0 vers NVA</text><rect class='warn' x='260' y='40' width='170' height='70' rx='6'/><text class='tb tc' x='345' y='66'>NVA / Firewall</text><text class='ts tc' x='345' y='86'>10.0.100.4</text><text class='ts tc' x='345' y='102'>IP forwarding : ON</text><rect class='box2' x='520' y='40' width='140' height='70' rx='6'/><text class='tb tc' x='590' y='70'>Internet</text><line class='arrow' x1='170' y1='75' x2='260' y2='75' marker-end='url(#arr)'/><line class='arrow' x1='430' y1='75' x2='520' y2='75' marker-end='url(#arr)'/><text class='ts tc' x='215' y='62'>1</text><text class='ts tc' x='475' y='62'>2</text><rect class='ko' x='20' y='150' width='640' height='150' rx='6'/><text class='tb' x='34' y='176'>IP forwarding : deux endroits à activer pour un NVA VM</text><text class='t' x='34' y='202'>1. Sur la NIC dans Azure : enable-ip-forwarding true</text><text class='t' x='34' y='226'>2. Dans l’OS : net.ipv4.ip_forward=1 (Linux) / routage activé (Windows)</text><text class='t' x='34' y='254'>Sans cela, Azure supprime le paquet dont la destination n’est pas la NIC.</text><text class='ts' x='34' y='280'>Azure Firewall gère déjà cela : pas de case IP forwarding à cocher.</text></svg>",
+          "caption": "Sans IP forwarding sur la NIC, le NVA ne peut pas relayer de trafic qui ne lui est pas destiné."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : l’UDR et le NVA sont corrects mais le trafic n’arrive pas ? Cause classique : <strong>IP forwarding non activé sur la NIC</strong> du NVA (ou pas dans l’OS), ou un NSG qui bloque."
+        },
+        {
+          "h": "Forced tunneling et propagation des routes",
+          "html": "<ul><li><strong>Forced tunneling</strong> : UDR <code>0.0.0.0/0</code> avec next hop <em>Virtual network gateway</em> : tout le trafic Internet repasse par l’on-premises (inspection, compliance).</li><li><strong>Propagate gateway routes</strong> : option de la route table. Désactivée (<em>Disable BGP route propagation</em>), les routes apprises par BGP depuis la gateway ne sont plus ajoutées au subnet.</li></ul>"
+        },
+        {
+          "h": "Diagnostic : effective routes et next hop",
+          "html": "<ul><li><strong>Effective routes</strong> : sur une NIC, la table finale (système + BGP + UDR) avec le statut Active/Invalid ; portail : NIC &gt; Effective routes. CLI : <code>az network nic show-effective-route-table</code>.</li><li><strong>Next hop</strong> (<em>Network Watcher</em>) : donne la VM, l’IP source et l’IP de destination, il indique le type de next hop et la route table utilisée. CLI : <code>az network watcher show-next-hop</code>.</li></ul>"
+        },
+        {
+          "callout": "tip",
+          "html": "Ordre de diagnostic réseau : <strong>NSG</strong> (IP flow verify) puis <strong>routes</strong> (next hop / effective routes) puis DNS. Un trafic qui « disparaît » est soit bloqué (NSG), soit mal routé (UDR/IP forwarding)."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : la route table est associée au subnet aussi, avec une route <em>local</em>, et une route vers l’Internet Gateway ou NAT Gateway à écrire. Azure fournit les routes système, donc pas d’IGW. Dans AWS, la route la plus spécifique gagne et une route statique prime sur une route propagée ; Azure ajoute la hiérarchie <strong>UDR &gt; BGP &gt; système</strong>. Le « Gateway Route Table » AWS n’a pas d’équivalent direct."
+        }
+      ],
+      "awsBridge": "Route table AWS → route table (UDR) Azure, associée au subnet. Mais Azure part avec des routes système pré-remplies (pas d’Internet Gateway à déclarer). Le routage par longest prefix match est commun. L’équivalent d’un appliance de sécurité (firewall appliance) AWS demande de désactiver « Source/Dest. check » ; Azure demande d’activer IP forwarding sur la NIC.",
+      "keyPoints": [
+        "Routes système par défaut : VNet, Internet (0.0.0.0/0), None (plages privées hors VNet).",
+        "Une UDR vit dans une route table associée à un ou plusieurs subnets.",
+        "Next hop types : Virtual appliance, Virtual network gateway, Virtual network, Internet, None.",
+        "Sélection : préfixe le plus long, puis UDR > BGP > système.",
+        "Passer par un NVA : UDR vers son IP privée + IP forwarding sur la NIC (et dans l’OS).",
+        "Forced tunneling : 0.0.0.0/0 vers Virtual network gateway.",
+        "Diagnostic : effective routes (NIC) et next hop (Network Watcher)."
+      ],
+      "glossary": [
+        {
+          "term": "UDR",
+          "def": "User Defined Route : route personnalisée dans une route table."
+        },
+        {
+          "term": "Next hop",
+          "def": "Prochain saut vers lequel Azure envoie les paquets correspondant au préfixe."
+        },
+        {
+          "term": "NVA",
+          "def": "Network Virtual Appliance : VM qui assure une fonction réseau (pare-feu, routeur)."
+        },
+        {
+          "term": "IP forwarding",
+          "def": "Autorise une NIC à émettre/recevoir des paquets non destinés à son IP."
+        },
+        {
+          "term": "Forced tunneling",
+          "def": "Forcer tout le trafic Internet vers l’on-premises via la gateway."
+        },
+        {
+          "term": "BGP",
+          "def": "Border Gateway Protocol : protocole d’échange de routes avec les gateways."
+        }
+      ],
+      "lab": {
+        "title": "Router le trafic via une VM NVA",
+        "goal": "Forcer le trafic d’un subnet à passer par une VM relais avec IP forwarding, et le vérifier avec next hop.",
+        "cost": "~0,15 € (3 VMs B1s supprimées dans l’heure)",
+        "steps": [
+          "Crée vnet-lab avec subnets snet-a, snet-b et snet-nva ; une VM dans chaque.",
+          "Active IP forwarding sur la NIC de vm-nva et dans l’OS (sysctl net.ipv4.ip_forward=1).",
+          "Crée rt-a : route 10.0.2.0/24 next hop Virtual appliance vers l’IP de vm-nva ; associe-la à snet-a.",
+          "Depuis vm-a, fais un traceroute vers vm-b : le saut intermédiaire est vm-nva.",
+          "Utilise Network Watcher > Next hop puis Effective routes pour confirmer."
+        ],
+        "cli": "az group create -n rg-lab-route -l westeurope\naz network route-table create -g rg-lab-route -n rt-a\naz network route-table route create -g rg-lab-route --route-table-name rt-a -n to-b --address-prefix 10.0.2.0/24 --next-hop-type VirtualAppliance --next-hop-ip-address 10.0.3.4\naz network vnet subnet update -g rg-lab-route --vnet-name vnet-lab -n snet-a --route-table rt-a\naz network nic update -g rg-lab-route -n vm-nvaVMNic --ip-forwarding true\naz network watcher show-next-hop -g rg-lab-route --vm vm-a --source-ip 10.0.1.4 --dest-ip 10.0.2.4\naz network nic show-effective-route-table -g rg-lab-route -n vm-aVMNic -o table",
+        "cleanup": "az group delete -n rg-lab-route --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_05-Implement_Intersite_Connectivity.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Routage du trafic de réseau virtuel",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-networks-udr-overview"
+        },
+        {
+          "t": "Microsoft Learn — Créer une table de routage",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/manage-route-table"
+        },
+        {
+          "t": "Microsoft Learn — Next hop (Network Watcher)",
+          "u": "https://learn.microsoft.com/fr-fr/azure/network-watcher/next-hop-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Route système vers Internet ?",
+          "a": "0.0.0.0/0 avec next hop Internet."
+        },
+        {
+          "q": "À quoi s’associe une route table ?",
+          "a": "À un ou plusieurs subnets."
+        },
+        {
+          "q": "Priorité à préfixe égal ?",
+          "a": "UDR > BGP > route système."
+        },
+        {
+          "q": "Première règle de sélection de route ?",
+          "a": "Longest prefix match : le préfixe le plus précis."
+        },
+        {
+          "q": "Next hop pour envoyer vers un pare-feu ?",
+          "a": "Virtual appliance avec son IP privée."
+        },
+        {
+          "q": "Next hop pour bloquer un trafic ?",
+          "a": "None."
+        },
+        {
+          "q": "Prérequis d’un NVA VM qui relaie du trafic ?",
+          "a": "IP forwarding activé sur la NIC (Azure) et dans l’OS."
+        },
+        {
+          "q": "Forced tunneling : route et next hop ?",
+          "a": "0.0.0.0/0 vers Virtual network gateway."
+        },
+        {
+          "q": "Afficher les routes effectives d’une VM ?",
+          "a": "NIC > Effective routes (ou az network nic show-effective-route-table)."
+        },
+        {
+          "q": "Outil pour connaître le prochain saut d’un flux ?",
+          "a": "Next hop de Network Watcher."
+        },
+        {
+          "q": "Rôle de Disable BGP route propagation ?",
+          "a": "Empêche l’ajout au subnet des routes apprises par BGP depuis la gateway."
+        },
+        {
+          "q": "Route 0.0.0.0/0 vers NVA : un paquet 10.0.0.5 du même VNet y passe-t-il ?",
+          "a": "Non, le /16 système est plus précis."
+        }
+      ],
+      "id": "vn-04",
+      "quiz": [
+        {
+          "id": "vn-04-q1",
+          "type": "single",
+          "q": "Un subnet utilise les routes système et une UDR 0.0.0.0/0 vers un NVA. Une VM envoie un paquet vers 10.0.0.9 (même VNet, 10.0.0.0/16). Où va le paquet ?",
+          "choices": [
+            "Vers le NVA",
+            "Directement vers la VM",
+            "Vers Internet",
+            "Il est abandonné"
+          ],
+          "answer": 1,
+          "explain": "Le préfixe /16 du VNet est plus précis que le /0 de l’UDR : le paquet reste dans le VNet."
+        },
+        {
+          "id": "vn-04-q2",
+          "type": "single",
+          "q": "Route système 10.0.0.0/16 (VNet), route BGP 10.0.0.0/16, UDR 10.0.0.0/16. Laquelle est retenue ?",
+          "choices": [
+            "Système",
+            "BGP",
+            "UDR",
+            "Elles se partagent le trafic"
+          ],
+          "answer": 2,
+          "explain": "À préfixe égal : UDR > BGP > système."
+        },
+        {
+          "id": "vn-04-q3",
+          "type": "single",
+          "q": "Your company must route all traffic from a spoke subnet to a firewall NVA VM in the hub. The UDR is set but traffic fails. What is missing?",
+          "choices": [
+            "Activer IP forwarding sur la NIC du NVA",
+            "Créer une IP publique pour le NVA",
+            "Désactiver le NSG",
+            "Utiliser next hop None"
+          ],
+          "answer": 0,
+          "explain": "Sans IP forwarding, Azure abandonne les paquets non destinés à la NIC. L’IP publique n’est pas requise ; None bloquerait tout."
+        },
+        {
+          "id": "vn-04-q4",
+          "type": "single",
+          "q": "Tu veux envoyer tout le trafic Internet de tes VMs vers l’on-premises via une VPN Gateway. Quel next hop type utilises-tu ?",
+          "choices": [
+            "Internet",
+            "Virtual appliance",
+            "Virtual network gateway",
+            "VNet"
+          ],
+          "answer": 2,
+          "explain": "Forced tunneling : 0.0.0.0/0 vers Virtual network gateway. Virtual appliance vise un NVA."
+        },
+        {
+          "id": "vn-04-q5",
+          "type": "multi",
+          "q": "Quelles deux valeurs sont des next hop types valides pour une UDR ? (Choisis 2 réponses)",
+          "choices": [
+            "Virtual appliance",
+            "NSG",
+            "None",
+            "Load balancer rule"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Virtual appliance et None. NSG filtre, ne route pas."
+        },
+        {
+          "id": "vn-04-q6",
+          "type": "single",
+          "q": "Quel outil affiche le next hop pour un flux d’une VM vers une IP de destination donnée ?",
+          "choices": [
+            "IP flow verify",
+            "Next hop",
+            "Connection troubleshoot",
+            "NSG flow logs"
+          ],
+          "answer": 1,
+          "explain": "Next hop (Network Watcher) donne le type de next hop et la route table. IP flow verify teste le filtrage NSG."
+        },
+        {
+          "id": "vn-04-q7",
+          "type": "single",
+          "q": "Où peut-on associer une route table ?",
+          "choices": [
+            "À une VM",
+            "À une NIC",
+            "À un subnet",
+            "À un Resource Group"
+          ],
+          "answer": 2,
+          "explain": "Les route tables s’associent aux subnets."
+        },
+        {
+          "id": "vn-04-q8",
+          "type": "yesno",
+          "q": "Your company uses a route table with UDR 0.0.0.0/0 vers 10.0.100.4 (Virtual appliance). Évalue.",
+          "statements": [
+            "Le trafic vers 8.8.8.8 passe par 10.0.100.4",
+            "Le trafic vers une VM du même VNet passe par 10.0.100.4",
+            "Le NVA doit avoir IP forwarding activé s’il s’agit d’une VM"
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "Internet suit le /0. Le /16 système est plus précis pour le trafic interne. IP forwarding est nécessaire pour un NVA VM."
+        }
+      ]
+    },
+    {
+      "title": "Azure DNS public et privé",
+      "minutes": 30,
+      "hook": "Le DNS, c’est l’annuaire de l’immeuble : il traduit « Cabinet du docteur » en numéro de porte. Azure DNS public est l’annuaire de la ville, visible par tous. Le DNS privé est l’annuaire interne, que seuls tes étages (VNets) peuvent lire. Et il y a une règle : un VNet n’inscrit automatiquement ses VMs que dans un seul annuaire interne.",
+      "objectives": [
+        "Héberger une zone publique et la déléguer depuis le registrar",
+        "Créer des enregistrements, dont les alias records",
+        "Lier une zone privée à un VNet (résolution vs auto-registration)",
+        "Décrire la résolution par défaut (168.63.129.16) et le DNS personnalisé",
+        "Relier private endpoints et zones privatelink"
+      ],
+      "sections": [
+        {
+          "h": "Azure DNS public",
+          "html": "<p>Une <strong>zone DNS publique</strong> héberge les enregistrements d’un domaine (<code>contoso.com</code>) sur les serveurs de noms d’Azure (anycast, 4 NS). <strong>Azure DNS n’achète pas de domaine</strong> : il l’héberge. Tu dois donc <strong>déléguer</strong> la zone depuis le registrar en pointant ses enregistrements NS vers ceux d’Azure.</p><p>Types d’enregistrements : <code>A</code> (IPv4), <code>AAAA</code> (IPv6), <code>CNAME</code> (alias de nom), <code>MX</code> (mail), <code>NS</code>, <code>SOA</code>, <code>TXT</code>, <code>SRV</code>, <code>PTR</code>, <code>CAA</code>. Chaque jeu d’enregistrements (<em>record set</em>) a un TTL.</p>"
+        },
+        {
+          "h": "Schéma : délégation",
+          "svg": "<svg viewBox='0 0 680 280' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Délégation d’une zone DNS publique vers Azure DNS'><rect class='box' x='20' y='30' width='150' height='70' rx='6'/><text class='tb tc' x='95' y='58'>Registrar</text><text class='ts tc' x='95' y='80'>contoso.com acheté</text><rect class='net' x='260' y='30' width='160' height='70' rx='6'/><text class='tb tc' x='340' y='58'>Azure DNS</text><text class='ts tc' x='340' y='80'>Zone contoso.com</text><rect class='box2' x='510' y='30' width='150' height='70' rx='6'/><text class='tb tc' x='585' y='58'>Client</text><text class='ts tc' x='585' y='80'>www.contoso.com ?</text><line class='arrow' x1='170' y1='65' x2='260' y2='65' marker-end='url(#arr)'/><text class='ts' x='172' y='52'>NS vers Azure</text><line class='arrow' x1='510' y1='65' x2='420' y2='65' marker-end='url(#arr)'/><rect class='box2' x='20' y='130' width='640' height='130' rx='6'/><text class='tb' x='34' y='154'>Étapes</text><text class='t' x='34' y='178'>1. Crée la zone publique dans Azure : 4 serveurs de noms ns1-xx.azure-dns.*</text><text class='t' x='34' y='200'>2. Chez le registrar, remplace les NS par ceux d’Azure (délégation)</text><text class='t' x='34' y='222'>3. Ajoute les enregistrements dans Azure : A, AAAA, CNAME, MX, TXT...</text><text class='ts' x='34' y='246'>Sans l’étape 2, Azure ne reçoit aucune requête : la zone « existe » mais personne n’y est envoyé.</text></svg>",
+          "caption": "Le registrar délègue le domaine à Azure DNS via les NS."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « Tu as créé la zone <code>contoso.com</code> dans Azure DNS mais les clients n’obtiennent pas les enregistrements. Que faire ? » Réponse : <strong>mettre à jour les NS chez le registrar</strong> avec les serveurs de noms Azure."
+        },
+        {
+          "h": "Alias records",
+          "html": "<p>Un <strong>alias record</strong> pointe un enregistrement A/AAAA/CNAME vers une <strong>ressource Azure</strong> (IP publique, Traffic Manager, Front Door/CDN, autre record set). Avantages :</p><ul><li>Suit automatiquement le changement d’IP de la ressource.</li><li>Fonctionne à l’<strong>apex de zone</strong> (<code>contoso.com</code>) où un CNAME est interdit.</li><li>Supprimé/mis à jour avec la ressource : pas d’enregistrement orphelin (« dangling »).</li></ul>"
+        },
+        {
+          "h": "Zones DNS privées et liens de VNet",
+          "html": "<p>Une <strong>zone privée</strong> (<em>Azure Private DNS</em>) résout des noms uniquement au sein de VNets <strong>liés</strong> (<em>virtual network link</em>). Chaque lien a une option :</p><ul><li><strong>Resolution</strong> : les VMs du VNet résolvent les noms de la zone.</li><li><strong>Auto-registration</strong> : les VMs du VNet créent/suppriment automatiquement leur enregistrement A dans la zone.</li></ul><p><span class='hl'>Un VNet ne peut être lié en auto-registration qu’à une seule zone privée</span> ; il peut être lié en résolution à plusieurs zones. Une zone privée est une ressource globale, sans région de VNet requis.</p>"
+        },
+        {
+          "h": "Schéma : zone privée",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Zone DNS privée liée à des VNets'><rect class='st' x='240' y='20' width='200' height='70' rx='6'/><text class='tb tc' x='340' y='48'>Zone privée</text><text class='ts tc' x='340' y='70'>contoso.internal</text><rect class='net' x='20' y='150' width='250' height='120' rx='6'/><text class='tb' x='34' y='174'>VNet-A : auto-registration</text><rect class='box' x='40' y='190' width='100' height='50' rx='6'/><text class='ts tc' x='90' y='220'>vm1 10.0.1.4</text><rect class='box' x='150' y='190' width='100' height='50' rx='6'/><text class='ts tc' x='200' y='220'>vm2 10.0.1.5</text><rect class='net' x='410' y='150' width='250' height='120' rx='6'/><text class='tb' x='424' y='174'>VNet-B : résolution</text><rect class='box' x='430' y='190' width='100' height='50' rx='6'/><text class='ts tc' x='480' y='220'>vm3 10.1.1.4</text><line class='arrow' x1='200' y1='150' x2='300' y2='90' marker-end='url(#arr)'/><line class='arrow' x1='410' y1='190' x2='380' y2='90' marker-end='url(#arr)'/><text class='ts' x='100' y='130'>A vm1, vm2 créés auto</text><text class='ts' x='420' y='130'>Résout vm1 et vm2</text><text class='ts' x='20' y='292'>Un VNet : une seule zone en auto-registration ; plusieurs zones en résolution.</text></svg>",
+          "caption": "VNet-A inscrit ses VMs dans la zone ; VNet-B les résout seulement."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : deux VNets doivent résoudre les noms l’un de l’autre sans enregistrer manuellement les VMs ? Crée <strong>une zone privée</strong> et lie les deux VNets <em>avec auto-registration</em> (un seul auto-registration par VNet, mais une zone accepte plusieurs VNets). Le peering n’apporte pas la résolution de noms."
+        },
+        {
+          "h": "Résolution par défaut et DNS personnalisé",
+          "html": "<p>Par défaut, chaque VM interroge l’adresse virtuelle <code>168.63.129.16</code> (DNS fourni par Azure). Elle résout les noms Internet, les noms internes des VMs d’un même VNet (<code>vm1.internal.cloudapp.net</code>) et les zones privées liées au VNet.</p><p>Pour utiliser tes propres serveurs (AD DS, BIND), définis un <strong>DNS personnalisé</strong> dans les paramètres du VNet. Les VMs prennent le changement au renouvellement du bail DHCP (redémarrage).</p><p>L’<strong>Azure DNS Private Resolver</strong> évite d’installer des VMs DNS : un <em>inbound endpoint</em> reçoit les requêtes de l’on-premises, un <em>outbound endpoint</em> avec <em>forwarding rules</em> envoie des requêtes vers l’on-premises.</p>"
+        },
+        {
+          "h": "Schéma : chemin de résolution",
+          "svg": "<svg viewBox='0 0 680 320' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Chemin de résolution DNS d’une VM Azure'><rect class='box2' x='20' y='130' width='110' height='60' rx='6'/><text class='tb tc' x='75' y='166'>VM</text><rect class='net' x='190' y='130' width='150' height='60' rx='6'/><text class='tb tc' x='265' y='156'>168.63.129.16</text><text class='ts tc' x='265' y='176'>DNS Azure (défaut)</text><rect class='st' x='400' y='20' width='170' height='60' rx='6'/><text class='tb tc' x='485' y='56'>Zone privée liée</text><rect class='warn' x='400' y='130' width='170' height='60' rx='6'/><text class='tb tc' x='485' y='156'>DNS personnalisé</text><text class='ts tc' x='485' y='176'>VM/AD/Private Resolver</text><rect class='box' x='400' y='240' width='170' height='60' rx='6'/><text class='tb tc' x='485' y='276'>Internet public</text><line class='arrow' x1='130' y1='160' x2='190' y2='160' marker-end='url(#arr)'/><line class='arrow' x1='340' y1='150' x2='400' y2='55' marker-end='url(#arr)'/><line class='arrow' x1='340' y1='170' x2='400' y2='160' marker-end='url(#arr)'/><line class='arrow' x1='340' y1='180' x2='400' y2='265' marker-end='url(#arr)'/><text class='ts' x='20' y='230'>Si le VNet définit un DNS personnalisé,</text><text class='ts' x='20' y='248'>la VM l’interroge directement</text><text class='ts' x='20' y='266'>(et peut lui-même relayer vers 168.63.129.16).</text></svg>",
+          "caption": "DNS Azure par défaut ; DNS personnalisé si défini sur le VNet."
+        },
+        {
+          "h": "Private endpoints et privatelink",
+          "html": "<p>Un <strong>private endpoint</strong> donne à un service PaaS (ex. Blob Storage) une IP privée dans ton subnet. Pour que le nom public résolve vers cette IP privée, une <strong>zone DNS privée</strong> dédiée au service doit être liée au VNet.</p><table><thead><tr><th>Service</th><th>Zone privée</th></tr></thead><tbody><tr><td>Blob Storage</td><td><code>privatelink.blob.core.windows.net</code></td></tr><tr><td>Azure SQL</td><td><code>privatelink.database.windows.net</code></td></tr><tr><td>Key Vault</td><td><code>privatelink.vaultcore.azure.net</code></td></tr></tbody></table><p>Résolution : <code>stg.blob.core.windows.net</code> est un CNAME vers <code>stg.privatelink.blob.core.windows.net</code>, qui résout en <code>10.x.x.x</code> grâce à la zone privée.</p>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : Route 53 fait zones publiques <strong>et</strong> privées, plus l’enregistrement de domaines. Azure DNS ne vend pas de domaine. Route 53 « alias record » ≈ alias record Azure. Une zone privée Route 53 est associée à des VPC comme une zone privée Azure l’est à des VNets ; Route 53 Resolver ≈ DNS Private Resolver. Le DNS VPC est en <code>.2</code> du CIDR ; celui d’Azure est <code>168.63.129.16</code>."
+        },
+        {
+          "callout": "tip",
+          "html": "Test rapide depuis une VM : <code>nslookup stg.blob.core.windows.net</code>. Une IP <code>10.x</code> = private endpoint bien résolu ; une IP publique = zone privée absente ou non liée."
+        }
+      ],
+      "awsBridge": "Route 53 → Azure DNS (zones publiques) + Azure Private DNS (zones privées liées à des VNets, comme Route 53 private hosted zones associées à des VPC). Route 53 Resolver ≈ DNS Private Resolver. PrivateLink ≈ Private Link / private endpoint, avec les zones privatelink.* en plus à gérer. Azure DNS ne gère pas l’achat de domaine.",
+      "keyPoints": [
+        "Zone publique Azure DNS : déléguer en mettant les NS d’Azure chez le registrar.",
+        "Alias record : pointe vers une ressource Azure, suit son IP, utilisable à l’apex.",
+        "Zone privée : résolution seulement dans les VNets liés ; auto-registration pour les VMs.",
+        "Un VNet : une seule zone privée en auto-registration (plusieurs en résolution).",
+        "Résolution par défaut : 168.63.129.16 ; DNS personnalisé configurable sur le VNet.",
+        "Private DNS Resolver évite les VMs DNS pour le hybride.",
+        "Private endpoint : zone privatelink.* liée au VNet pour résoudre vers l’IP privée."
+      ],
+      "glossary": [
+        {
+          "term": "Zone DNS",
+          "def": "Conteneur des enregistrements d’un domaine."
+        },
+        {
+          "term": "Délégation",
+          "def": "Enregistrements NS qui confient un domaine à d’autres serveurs de noms."
+        },
+        {
+          "term": "Alias record",
+          "def": "Enregistrement pointant vers une ressource Azure et suivant ses changements."
+        },
+        {
+          "term": "Virtual network link",
+          "def": "Lien entre une zone privée et un VNet."
+        },
+        {
+          "term": "Auto-registration",
+          "def": "Création automatique des enregistrements A des VMs dans la zone privée."
+        },
+        {
+          "term": "168.63.129.16",
+          "def": "Adresse virtuelle du DNS et d’autres services de plateforme Azure."
+        }
+      ],
+      "lab": {
+        "title": "Zones DNS publique et privée",
+        "goal": "Créer une zone publique avec un enregistrement, puis une zone privée liée à un VNet avec auto-registration.",
+        "cost": "Quelques centimes (zones facturées au mois, supprimées dans l’heure)",
+        "steps": [
+          "Crée une zone DNS publique (nom de ton choix, ex. contoso-lab.com) et un enregistrement A www.",
+          "Interroge-le : nslookup www.contoso-lab.com &lt;un NS d’Azure&gt; (nom du serveur affiché dans la zone).",
+          "Crée une zone privée private.contoso.com et un lien vers vnet-lab avec auto-registration.",
+          "Déploie une VM dans vnet-lab : son enregistrement A apparaît dans la zone.",
+          "Depuis la VM, ping vm1.private.contoso.com depuis une 2e VM pour valider la résolution."
+        ],
+        "cli": "az group create -n rg-lab-dns -l westeurope\naz network dns zone create -g rg-lab-dns -n contoso-lab.com\naz network dns record-set a add-record -g rg-lab-dns -z contoso-lab.com -n www -a 203.0.113.10\naz network private-dns zone create -g rg-lab-dns -n private.contoso.com\naz network private-dns link vnet create -g rg-lab-dns -z private.contoso.com -n link-lab -v vnet-lab -e true\naz network private-dns record-set a list -g rg-lab-dns -z private.contoso.com -o table",
+        "cleanup": "az group delete -n rg-lab-dns --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_04-Implement_Virtual_Networking.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Azure DNS",
+          "u": "https://learn.microsoft.com/fr-fr/azure/dns/dns-overview"
+        },
+        {
+          "t": "Microsoft Learn — Zones DNS privées",
+          "u": "https://learn.microsoft.com/fr-fr/azure/dns/private-dns-overview"
+        },
+        {
+          "t": "Microsoft Learn — Résolution de noms pour les ressources",
+          "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances"
+        },
+        {
+          "t": "Microsoft Learn — Zones DNS pour private endpoints",
+          "u": "https://learn.microsoft.com/fr-fr/azure/private-link/private-endpoint-dns"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Comment faire servir un domaine par Azure DNS ?",
+          "a": "Créer la zone puis remplacer les NS chez le registrar par ceux d’Azure."
+        },
+        {
+          "q": "Azure DNS vend-il des noms de domaine ?",
+          "a": "Non, il les héberge seulement."
+        },
+        {
+          "q": "Avantage d’un alias record ?",
+          "a": "Suit la ressource Azure, utilisable à l’apex, pas d’enregistrement orphelin."
+        },
+        {
+          "q": "Pourquoi pas un CNAME à l’apex ?",
+          "a": "Interdit par le DNS : on utilise un alias record."
+        },
+        {
+          "q": "Qu’est-ce qu’un virtual network link ?",
+          "a": "Lien entre une zone privée et un VNet (résolution et/ou auto-registration)."
+        },
+        {
+          "q": "Limite d’auto-registration ?",
+          "a": "Un VNet ne peut l’avoir qu’avec une seule zone privée."
+        },
+        {
+          "q": "Adresse du DNS par défaut d’Azure ?",
+          "a": "168.63.129.16."
+        },
+        {
+          "q": "Comment utiliser son propre serveur DNS ?",
+          "a": "Définir un DNS personnalisé sur le VNet."
+        },
+        {
+          "q": "Service DNS hybride managé sans VM ?",
+          "a": "Azure DNS Private Resolver (inbound/outbound endpoints)."
+        },
+        {
+          "q": "Zone privée pour Blob avec private endpoint ?",
+          "a": "privatelink.blob.core.windows.net."
+        },
+        {
+          "q": "La zone privée est-elle visible depuis Internet ?",
+          "a": "Non, seulement depuis les VNets liés."
+        },
+        {
+          "q": "Le peering donne-t-il la résolution de noms entre VNets ?",
+          "a": "Non : il faut une zone privée liée ou un DNS partagé."
+        }
+      ],
+      "id": "vn-05",
+      "quiz": [
+        {
+          "id": "vn-05-q1",
+          "type": "single",
+          "q": "Tu héberges contoso.com dans Azure DNS, mais les utilisateurs ne résolvent pas www.contoso.com. Que dois-tu faire ?",
+          "choices": [
+            "Créer une zone privée",
+            "Mettre à jour les NS chez le registrar",
+            "Ajouter un lien de VNet",
+            "Activer l’auto-registration"
+          ],
+          "answer": 1,
+          "explain": "Sans délégation NS chez le registrar, les requêtes n’arrivent pas à Azure. Les zones privées et liens VNet ne concernent pas Internet."
+        },
+        {
+          "id": "vn-05-q2",
+          "type": "single",
+          "q": "Les VMs de deux VNets doivent résoudre automatiquement leurs noms mutuels. Quelle solution est la plus simple ?",
+          "choices": [
+            "Un serveur DNS dans chaque VNet",
+            "Une zone privée liée aux deux VNets avec auto-registration",
+            "Un peering seulement",
+            "Une zone publique"
+          ],
+          "answer": 1,
+          "explain": "Une zone privée liée aux deux VNets avec auto-registration : sans VM DNS. Le peering ne résout pas les noms ; une zone publique n’inscrit pas les VMs."
+        },
+        {
+          "id": "vn-05-q3",
+          "type": "single",
+          "q": "Un VNet est déjà lié en auto-registration à privatezone1.com. Tu le lies en auto-registration à privatezone2.com. Résultat ?",
+          "choices": [
+            "Réussi",
+            "Échec : une seule zone en auto-registration par VNet",
+            "Réussi si même région",
+            "Réussi si zones dans différents RG"
+          ],
+          "answer": 1,
+          "explain": "Un VNet n’a qu’une zone privée en auto-registration. La région et le RG n’y changent rien."
+        },
+        {
+          "id": "vn-05-q4",
+          "type": "single",
+          "q": "Tu veux que contoso.com (apex) pointe vers une IP publique Azure dont l’adresse peut changer. Quelle option ?",
+          "choices": [
+            "Un CNAME à l’apex",
+            "Un alias record A vers la ressource",
+            "Un enregistrement TXT",
+            "Un enregistrement A statique"
+          ],
+          "answer": 1,
+          "explain": "Un CNAME à l’apex est interdit ; un A statique ne suit pas le changement. L’alias record pointe vers la ressource."
+        },
+        {
+          "id": "vn-05-q5",
+          "type": "multi",
+          "q": "Quelles deux affirmations sur les zones DNS privées sont vraies ? (Choisis 2 réponses)",
+          "choices": [
+            "Elles ne résolvent que pour les VNets liés",
+            "Elles sont visibles depuis Internet",
+            "Un lien peut activer l’auto-registration",
+            "Elles nécessitent un serveur DNS dans le VNet"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Seuls les VNets liés résolvent ; l’auto-registration est une option du lien. Elles ne sont pas publiques et n’exigent pas de VM DNS."
+        },
+        {
+          "id": "vn-05-q6",
+          "type": "single",
+          "q": "Quelle adresse IP utilisent par défaut les VMs Azure pour la résolution de noms ?",
+          "choices": [
+            "10.0.0.2",
+            "168.63.129.16",
+            "8.8.8.8",
+            "169.254.169.254"
+          ],
+          "answer": 1,
+          "explain": "168.63.129.16 est l’adresse virtuelle du DNS Azure. 169.254.169.254 sert aux métadonnées (IMDS)."
+        },
+        {
+          "id": "vn-05-q7",
+          "type": "single",
+          "q": "Un compte de stockage est accessible par private endpoint. Depuis le VNet, le nom blob résout toujours vers l’IP publique. Que manque-t-il ?",
+          "choices": [
+            "Une zone privée privatelink.blob.core.windows.net liée au VNet",
+            "Un NAT Gateway",
+            "Une UDR",
+            "Une IP publique Standard"
+          ],
+          "answer": 0,
+          "explain": "Sans zone privatelink liée, le nom résout vers l’IP publique. Les autres éléments ne touchent pas à la résolution."
+        },
+        {
+          "id": "vn-05-q8",
+          "type": "yesno",
+          "q": "Your company uses Azure DNS. Évalue chaque énoncé.",
+          "statements": [
+            "Azure DNS permet d’acheter un domaine",
+            "Un VNet peut être lié en résolution à plusieurs zones privées",
+            "Un DNS personnalisé se configure sur le VNet"
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "Azure DNS héberge, il ne vend pas de domaines. Plusieurs zones en résolution : oui. DNS personnalisé : paramètre du VNet."
+        }
+      ]
+    }
+  ]
+}

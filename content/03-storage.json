@@ -1,0 +1,1539 @@
+{
+  "module": "sto",
+  "title": "Stockage",
+  "domain": "storage",
+  "lessons": [
+    {
+      "id": "st-01",
+      "title": "Comptes de stockage et redondance",
+      "minutes": 30,
+      "hook": "Imagine un garde-meuble : le storage account, c’est ton box numéroté, avec une seule adresse pour tout ce que tu y mets (cartons, étagères, boîtes aux lettres). La redondance, c’est la question : « je garde un double de mes cartons dans le même bâtiment, dans trois bâtiments de la ville, ou dans une autre ville ? » Plus tu t’éloignes, plus tu paies, mais plus tu survis aux catastrophes.",
+      "objectives": [
+        "Expliquer ce qu’est un storage account (espace de noms, endpoints, règles de nom)",
+        "Choisir le type de compte (Standard GPv2 ou Premium) selon le besoin",
+        "Distinguer LRS, ZRS, GRS, RA-GRS, GZRS et RA-GZRS et ce qui est lisible en secondaire",
+        "Décrire le basculement (failover) géré par le client et le changement de redondance",
+        "Savoir ce qu’apporte le hierarchical namespace (Data Lake Gen2)"
+      ],
+      "sections": [
+        {
+          "h": "Le storage account : un espace de noms",
+          "html": "<p>Un <strong>storage account</strong> (compte de stockage) est le conteneur de tête de tous les services de données Azure. Il te donne un <strong>espace de noms unique au monde</strong> : le nom devient une partie de l’URL, donc <code>3 à 24 caractères, minuscules et chiffres uniquement</code>, ni tiret ni majuscule.</p><table><thead><tr><th>Service</th><th>Endpoint</th><th>Usage</th></tr></thead><tbody><tr><td>Blob</td><td><code>https://&lt;nom&gt;.blob.core.windows.net</code></td><td>Objets non structurés (comme S3)</td></tr><tr><td>Files</td><td><code>&lt;nom&gt;.file.core.windows.net</code></td><td>Partages SMB / NFS</td></tr><tr><td>Queue</td><td><code>&lt;nom&gt;.queue.core.windows.net</code></td><td>Files de messages simples</td></tr><tr><td>Table</td><td><code>&lt;nom&gt;.table.core.windows.net</code></td><td>NoSQL clé/valeur</td></tr><tr><td>Data Lake (dfs)</td><td><code>&lt;nom&gt;.dfs.core.windows.net</code></td><td>Accès hiérarchique (ADLS Gen2)</td></tr></tbody></table><p>Le compte porte aussi les réglages communs : <strong>région</strong>, <strong>redondance</strong>, chiffrement, pare-feu, niveau d’accès par défaut. Il vit dans un Resource Group et une subscription.</p>"
+        },
+        {
+          "h": "Les types de comptes",
+          "html": "<table><thead><tr><th>Type</th><th>Stockage</th><th>Redondances possibles</th><th>Quand</th></tr></thead><tbody><tr><td><strong>Standard general-purpose v2</strong></td><td>HDD, tous les services</td><td>LRS, ZRS, GRS, RA-GRS, GZRS, RA-GZRS</td><td>Choix par défaut, le plus polyvalent</td></tr><tr><td><strong>Premium block blobs</strong></td><td>SSD, blobs</td><td>LRS, ZRS</td><td>Faible latence, beaucoup de petites transactions</td></tr><tr><td><strong>Premium file shares</strong></td><td>SSD, Azure Files seul</td><td>LRS, ZRS</td><td>Partages SMB/NFS performants</td></tr><tr><td><strong>Premium page blobs</strong></td><td>SSD, page blobs</td><td>LRS, ZRS</td><td>Disques VM non gérés, accès aléatoire</td></tr></tbody></table><p>Performance : <strong>Standard</strong> (HDD, paiement au Go + transactions) ou <strong>Premium</strong> (SSD, tarification à la capacité provisionnée pour les partages). Les comptes Premium n’existent <strong>pas</strong> en géo-redondance.</p>"
+        },
+        {
+          "h": "Schéma : redondance dans la région (LRS, ZRS)",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='LRS contre ZRS : trois copies dans un datacenter ou une par zone'><rect class='box' x='20' y='15' width='310' height='270' rx='6'/><text class='t tc tb' x='175' y='40'>LRS : 3 copies, 1 datacenter</text><rect class='st' x='50' y='70' width='250' height='120' rx='6'/><text class='ts tc' x='175' y='92'>Zone 1 unique</text><rect class='box2' x='70' y='105' width='60' height='45' rx='6'/><text class='ts tc' x='100' y='132'>copie 1</text><rect class='box2' x='145' y='105' width='60' height='45' rx='6'/><text class='ts tc' x='175' y='132'>copie 2</text><rect class='box2' x='220' y='105' width='60' height='45' rx='6'/><text class='ts tc' x='250' y='132'>copie 3</text><text class='ts tc' x='175' y='225'>Panne du datacenter = plus d accès</text><text class='ts tc' x='175' y='250'>Le moins cher, 11 neuf de durabilité</text><rect class='box' x='350' y='15' width='310' height='270' rx='6'/><text class='t tc tb' x='505' y='40'>ZRS : 1 copie par zone</text><rect class='st' x='365' y='70' width='88' height='120' rx='6'/><text class='ts tc' x='409' y='92'>Zone 1</text><rect class='box2' x='385' y='115' width='48' height='40' rx='6'/><text class='ts tc' x='409' y='140'>copie</text><rect class='st' x='461' y='70' width='88' height='120' rx='6'/><text class='ts tc' x='505' y='92'>Zone 2</text><rect class='box2' x='481' y='115' width='48' height='40' rx='6'/><text class='ts tc' x='505' y='140'>copie</text><rect class='st' x='557' y='70' width='88' height='120' rx='6'/><text class='ts tc' x='601' y='92'>Zone 3</text><rect class='box2' x='577' y='115' width='48' height='40' rx='6'/><text class='ts tc' x='601' y='140'>copie</text><text class='ts tc' x='505' y='225'>Une zone tombe : le compte reste dispo</text><text class='ts tc' x='505' y='250'>Même région, 12 neuf de durabilité</text></svg>",
+          "caption": "Une zone de disponibilité = un ou plusieurs datacenters indépendants (énergie, refroidissement, réseau) dans une même région."
+        },
+        {
+          "h": "Schéma : redondance entre régions (GRS, GZRS)",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='GRS et GZRS : réplication asynchrone vers la région secondaire'><rect class='box' x='15' y='15' width='300' height='225' rx='6'/><text class='t tc tb' x='165' y='38'>Région primaire (ex. France Central)</text><rect class='st' x='35' y='60' width='260' height='60' rx='6'/><text class='t tc' x='165' y='85'>GRS : LRS (3 copies)</text><text class='t tc' x='165' y='106'>GZRS : ZRS (3 zones)</text><text class='ts tc' x='165' y='150'>Écritures et lectures normales</text><text class='tm tc' x='165' y='172'>acct.blob.core.windows.net</text><rect class='box' x='365' y='15' width='300' height='225' rx='6'/><text class='t tc tb' x='515' y='38'>Région secondaire (région jumelée)</text><rect class='st' x='385' y='60' width='260' height='60' rx='6'/><text class='t tc' x='515' y='90'>LRS (3 copies), toujours</text><text class='ts tc' x='515' y='150'>GRS / GZRS : illisible</text><text class='ts tc' x='515' y='172'>RA-GRS / RA-GZRS : lecture seule</text><text class='tm tc' x='515' y='194'>acct-secondary.blob.core.windows.net</text><line class='arrow' x1='295' y1='90' x2='385' y2='90' marker-end='url(#arr)'/><text class='ts tc' x='340' y='80'>async</text><rect class='warn' x='15' y='260' width='650' height='55' rx='6'/><text class='t tc' x='340' y='283'>Pas de SLA sur le délai de copie (RPO) : vérifie Last Sync Time</text><text class='ts tc' x='340' y='304'>Le failover client = promotion du secondaire, perte possible des données non synchronisées</text></svg>",
+          "caption": "La région secondaire est la région jumelée de la primaire : tu ne la choisis pas."
+        },
+        {
+          "h": "Tableau de choix",
+          "html": "<table><thead><tr><th>Option</th><th>Copies</th><th>Protège contre</th><th>Lecture secondaire</th></tr></thead><tbody><tr><td><strong>LRS</strong></td><td>3 dans 1 datacenter</td><td>Panne de disque/rack</td><td>Sans objet</td></tr><tr><td><strong>ZRS</strong></td><td>3 dans 3 zones</td><td>Panne d’une zone</td><td>Sans objet</td></tr><tr><td><strong>GRS</strong></td><td>LRS + 3 en région secondaire (6)</td><td>Panne régionale</td><td>Non</td></tr><tr><td><strong>RA-GRS</strong></td><td>comme GRS</td><td>Panne régionale</td><td><strong>Oui</strong>, lecture seule</td></tr><tr><td><strong>GZRS</strong></td><td>ZRS + LRS secondaire</td><td>Zone ET région</td><td>Non</td></tr><tr><td><strong>RA-GZRS</strong></td><td>comme GZRS</td><td>Zone ET région</td><td><strong>Oui</strong>, lecture seule</td></tr></tbody></table><p>Durabilité annoncée : LRS au moins 11 neuf, ZRS 12 neuf, options géo 16 neuf. La copie vers le secondaire est <strong>asynchrone</strong>.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : le niveau d’accès <strong>Archive n’est pas disponible</strong> sur les comptes ZRS, GZRS et RA-GZRS (il l’est en LRS, GRS, RA-GRS). Autre piège : « lire en cas de panne régionale sans failover » = <strong>RA-</strong>GRS ou RA-GZRS ; GRS seul ne se lit pas avant un failover."
+        },
+        {
+          "h": "Basculement (failover) et changement de redondance",
+          "html": "<p><strong>Failover géré par le client</strong> (customer-managed account failover) : tu promeus la région secondaire en nouveau primaire quand la région d’origine est indisponible, via portail, <code>az storage account failover</code> ou PowerShell. Avant, regarde <code>Last Sync Time</code> : les écritures non encore copiées sont <strong>perdues</strong>. Après le failover, le compte devient <strong>LRS</strong> (GZRS devient ZRS) dans sa nouvelle région : à toi de réactiver la géo-redondance. Microsoft ne bascule seul qu’en cas de sinistre majeur.</p><p><strong>Changer de redondance</strong> : la plupart des changements se font par simple modification du réglage (portail, <code>az storage account update --sku Standard_GRS</code>). Passer de LRS à ZRS, ou l’inverse, passe par une <em>conversion</em> (demande de migration en direct, sans arrêt) ou, à défaut, par une copie manuelle des données vers un nouveau compte.</p>"
+        },
+        {
+          "callout": "tip",
+          "html": "Pour économiser sur l’examen : « données recréables facilement » = LRS ; « haute dispo dans la région » = ZRS ; « survivre à la perte d’une région, au moindre coût » = GRS ; « lire quand la région est tombée » = RA-GRS ; « zone + région » = GZRS."
+        },
+        {
+          "h": "Hierarchical namespace (Data Lake Gen2)",
+          "html": "<p>Activer le <strong>hierarchical namespace</strong> transforme le Blob en système de fichiers avec vrais dossiers, renommages atomiques et ACL POSIX : c’est <strong>Azure Data Lake Storage Gen2</strong>, utile pour l’analytique (Spark, Synapse). À décider dès la création du compte, pas un détail anodin.</p>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : S3 stocke chaque bucket de façon multi-AZ par défaut (≈ ZRS) et un bucket est régional ; la réplication inter-régions est une règle à part. Chez Azure, <strong>tu choisis</strong> la redondance dès la création du compte, et un seul compte regroupe blob + fichiers + files d’attente + tables (S3, EFS et SQS sont trois services AWS séparés)."
+        }
+      ],
+      "awsBridge": "Un storage account Azure ≈ un « compte logique » qui réunit S3 (Blob), EFS/FSx (Files), SQS (Queue) et DynamoDB-lite (Table). La redondance est un attribut du compte (LRS ≈ une seule AZ, ZRS ≈ S3 standard multi-AZ, GRS ≈ S3 + cross-region replication préconfigurée), alors que sur AWS la durabilité multi-AZ est implicite et la réplication régionale est configurée bucket par bucket avec CRR. Le nom de compte est global comme celui d’un bucket S3.",
+      "keyPoints": [
+        "Nom du compte : 3-24 caractères, minuscules et chiffres, unique mondialement",
+        "Standard GPv2 par défaut ; Premium (SSD) = LRS/ZRS seulement, un service par compte",
+        "LRS = 1 datacenter, ZRS = 3 zones, GRS/GZRS = + région secondaire (async)",
+        "RA- = le secondaire est lisible ; sinon il ne l’est qu’après un failover",
+        "Archive indisponible en ZRS/GZRS/RA-GZRS",
+        "Failover client : perte possible, compte en LRS après bascule",
+        "Hierarchical namespace = ADLS Gen2, à choisir à la création"
+      ],
+      "glossary": [
+        {
+          "term": "Storage account",
+          "def": "Conteneur de tête (espace de noms) pour Blob, Files, Queue, Table."
+        },
+        {
+          "term": "LRS",
+          "def": "Locally redundant storage : 3 copies dans un datacenter."
+        },
+        {
+          "term": "ZRS",
+          "def": "Zone-redundant storage : 3 copies dans 3 zones de la région."
+        },
+        {
+          "term": "GRS / GZRS",
+          "def": "Géo-redondance : copie asynchrone vers la région jumelée (primaire LRS / ZRS)."
+        },
+        {
+          "term": "RA-GRS / RA-GZRS",
+          "def": "Read-access : le secondaire est lisible en lecture seule."
+        },
+        {
+          "term": "Failover",
+          "def": "Promotion de la région secondaire en primaire."
+        },
+        {
+          "term": "Hierarchical namespace",
+          "def": "Dossiers réels sur Blob = Data Lake Storage Gen2."
+        }
+      ],
+      "lab": {
+        "title": "Créer un compte et changer sa redondance",
+        "goal": "Créer un storage account GRS, lire ses endpoints, passer en ZRS/RA-GRS, observer les propriétés",
+        "cost": "Quasi gratuit (quelques centimes si supprimé dans l’heure)",
+        "steps": [
+          "Portail : Create a resource > Storage account, nouveau RG rg-sto, nom unique (ex. stlab + chiffres), région West Europe, Standard, redondance GRS",
+          "Onglet Advanced : laisse Hierarchical namespace désactivé, note l’option Allow enabling anonymous access",
+          "Une fois créé : Data management > Redundancy, observe la région secondaire",
+          "Settings > Endpoints : note les 5 endpoints",
+          "Passe la redondance en RA-GRS puis observe l’URL -secondary",
+          "Observe pourquoi la conversion vers ZRS est proposée comme une « demande »"
+        ],
+        "cli": "az group create -n rg-sto -l westeurope\nSTO=stlab$RANDOM$RANDOM\naz storage account create -n $STO -g rg-sto -l westeurope --sku Standard_GRS --kind StorageV2 --min-tls-version TLS1_2 --allow-blob-public-access false\naz storage account show -n $STO -g rg-sto --query '{redondance:sku.name, primaire:primaryEndpoints.blob, secondaire:secondaryEndpoints.blob, statut:statusOfSecondary}'\naz storage account update -n $STO -g rg-sto --sku Standard_RAGRS\naz storage account show -n $STO -g rg-sto --query secondaryEndpoints.blob",
+        "cleanup": "az group delete -n rg-sto --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_07-Manage_Azure_Storage.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Redondance Azure Storage",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-redundancy"
+        },
+        {
+          "t": "Microsoft Learn — Vue d’ensemble des comptes de stockage",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-account-overview"
+        },
+        {
+          "t": "Microsoft Learn — Basculement de compte",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-disaster-recovery-guidance"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Règles du nom d’un storage account ?",
+          "a": "3 à 24 caractères, minuscules et chiffres, unique mondialement."
+        },
+        {
+          "q": "Quels services regroupe un storage account ?",
+          "a": "Blob, Files, Queue, Table (+ endpoint dfs pour Data Lake)."
+        },
+        {
+          "q": "LRS : combien de copies et où ?",
+          "a": "3 copies dans un seul datacenter de la région."
+        },
+        {
+          "q": "ZRS protège de quoi ?",
+          "a": "De la panne d’une zone de disponibilité (3 copies dans 3 zones)."
+        },
+        {
+          "q": "GRS = ?",
+          "a": "LRS en primaire + copie asynchrone LRS dans la région jumelée (6 copies)."
+        },
+        {
+          "q": "Différence GRS / RA-GRS ?",
+          "a": "RA-GRS permet de lire le secondaire (endpoint -secondary), pas GRS."
+        },
+        {
+          "q": "GZRS = ?",
+          "a": "ZRS en primaire + LRS dans la région secondaire."
+        },
+        {
+          "q": "Quelles redondances n’ont pas le tier Archive ?",
+          "a": "ZRS, GZRS, RA-GZRS."
+        },
+        {
+          "q": "Redondances possibles en Premium ?",
+          "a": "LRS et ZRS uniquement."
+        },
+        {
+          "q": "Que devient un compte GRS après un failover client ?",
+          "a": "Il est LRS dans la nouvelle région primaire ; GZRS devient ZRS."
+        },
+        {
+          "q": "Que vérifier avant un failover ?",
+          "a": "Last Sync Time : les écritures non copiées sont perdues."
+        },
+        {
+          "q": "À quoi sert le hierarchical namespace ?",
+          "a": "Dossiers réels et ACL POSIX = Data Lake Storage Gen2."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "st-01-q1",
+          "type": "single",
+          "q": "Your company has a storage account for non-critical data. You must keep the data available if one datacenter in the region fails, at the lowest cost. The data must stay in a single region. What should you choose?",
+          "choices": [
+            "LRS",
+            "ZRS",
+            "GRS",
+            "RA-GZRS"
+          ],
+          "answer": 1,
+          "explain": "ZRS réplique dans 3 zones de la même région : une zone peut tomber. LRS reste dans un seul datacenter. GRS et RA-GZRS fonctionnent mais coûtent plus et envoient les données dans une autre région."
+        },
+        {
+          "id": "st-01-q2",
+          "type": "single",
+          "q": "Your app must keep reading data from a secondary region when the primary region is unavailable, without any administrator action. Which redundancy should you use?",
+          "choices": [
+            "GRS",
+            "GZRS",
+            "RA-GRS",
+            "ZRS"
+          ],
+          "answer": 2,
+          "explain": "Seules les variantes RA- exposent le secondaire en lecture. GRS/GZRS ne se lisent qu’après un failover, ZRS n’a pas de secondaire. RA-GRS est la moins chère des deux options RA-."
+        },
+        {
+          "id": "st-01-q3",
+          "type": "multi",
+          "q": "Which two redundancy options support the Archive access tier? (Choisis 2 réponses)",
+          "choices": [
+            "LRS",
+            "ZRS",
+            "GRS",
+            "RA-GZRS"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Archive n’est pas supporté sur ZRS, GZRS et RA-GZRS."
+        },
+        {
+          "id": "st-01-q4",
+          "type": "single",
+          "q": "Which storage account name is valid?",
+          "choices": [
+            "Contoso-Storage01",
+            "stcontoso2026",
+            "st",
+            "contoso_storage_account_for_production"
+          ],
+          "answer": 1,
+          "explain": "Minuscules et chiffres seulement, 3-24 caractères. Majuscules/tiret (A), 2 caractères (C) et underscores + longueur (D) sont invalides."
+        },
+        {
+          "id": "st-01-q5",
+          "type": "single",
+          "q": "You need very low latency and a high rate of small transactions on block blobs, with the least administrative effort. Which account type?",
+          "choices": [
+            "Standard general-purpose v2",
+            "Premium block blobs",
+            "Premium file shares",
+            "Premium page blobs"
+          ],
+          "answer": 1,
+          "explain": "Premium block blobs est conçu pour block blobs sur SSD à faible latence. File shares = Azure Files, page blobs = accès aléatoire/disques non gérés."
+        },
+        {
+          "id": "st-01-q6",
+          "type": "yesno",
+          "q": "Your storage account uses GRS. For each statement, choose Yes or No.",
+          "statements": [
+            "Les données sont copiées de façon asynchrone vers la région secondaire.",
+            "Tu peux lire les blobs via l’endpoint -secondary sans failover.",
+            "Tu choisis librement la région secondaire.",
+            "Après un failover géré par le client, le compte est en LRS dans la nouvelle région primaire."
+          ],
+          "answer": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "explain": "La copie est asynchrone. La lecture du secondaire demande RA-GRS. La région secondaire est imposée (région jumelée). Après failover le compte devient LRS."
+        },
+        {
+          "id": "st-01-q7",
+          "type": "order",
+          "q": "Dans quel ordre réalises-tu un failover géré par le client ?",
+          "items": [
+            "Vérifier Last Sync Time",
+            "Lancer le failover du compte",
+            "Attendre que le secondaire devienne le primaire (compte LRS)",
+            "Reconfigurer la géo-redondance (GRS/RA-GRS)"
+          ],
+          "explain": "Contrôle de la perte potentielle d’abord, puis bascule, puis le compte est LRS, puis tu reconfigures la redondance."
+        },
+        {
+          "id": "st-01-q8",
+          "type": "single",
+          "q": "Your analytics team needs real directories, atomic renames and POSIX-style ACLs on blob data. What should you enable?",
+          "choices": [
+            "Soft delete",
+            "Hierarchical namespace",
+            "Object replication",
+            "Change feed"
+          ],
+          "answer": 1,
+          "explain": "Le hierarchical namespace donne Data Lake Storage Gen2. Les autres options servent à la protection ou la réplication."
+        },
+        {
+          "id": "st-01-q9",
+          "type": "single",
+          "q": "You need SMB file shares on SSD with the least administrative effort. Which account type should you create?",
+          "choices": [
+            "Standard general-purpose v2 avec Archive",
+            "Premium file shares",
+            "Premium block blobs",
+            "Premium page blobs"
+          ],
+          "answer": 1,
+          "explain": "Premium file shares (FileStorage) fournit des partages Azure Files sur SSD. Les block/page blobs ne fournissent pas de partages de fichiers."
+        }
+      ]
+    },
+    {
+      "id": "st-02",
+      "title": "Sécuriser l’accès au stockage",
+      "minutes": 35,
+      "hook": "Ton compte de stockage est un immeuble de bureaux. Les clés d’accès, ce sont les clés maîtresses du gardien (elles ouvrent tout). Une SAS, c’est un badge visiteur : une porte, une durée, un horaire. L’autorisation Entra ID, c’est le badge nominatif de l’employé. Le pare-feu, c’est la barrière du parking : même avec un badge, si tu ne viens pas du bon endroit, tu restes dehors.",
+      "objectives": [
+        "Comparer clés d’accès, SAS et autorisation Entra ID",
+        "Distinguer account SAS, service SAS et user delegation SAS, et savoir révoquer une SAS",
+        "Différencier rôles de gestion et rôles Data (Storage Blob Data Reader…)",
+        "Configurer pare-feu, service endpoints et private endpoints",
+        "Expliquer le chiffrement au repos (clés Microsoft ou CMK) et l’identité pour Azure Files"
+      ],
+      "sections": [
+        {
+          "h": "Les trois façons de s’authentifier",
+          "html": "<table><thead><tr><th>Méthode</th><th>Puissance</th><th>Remarque</th></tr></thead><tbody><tr><td><strong>Clé d’accès</strong> (Shared Key)</td><td>Totale sur tout le compte</td><td>À éviter, ne se révoque que par rotation</td></tr><tr><td><strong>SAS</strong> (Shared Access Signature)</td><td>Limitée : droits, durée, ressource</td><td>Jeton ajouté à l’URL</td></tr><tr><td><strong>Entra ID</strong> + rôle Azure RBAC</td><td>Selon le rôle Data</td><td>Recommandé, sans secret à stocker</td></tr></tbody></table>"
+        },
+        {
+          "h": "Clés d’accès",
+          "html": "<p>Chaque compte a <strong>2 clés</strong> (key1 et key2). Elles donnent un accès total, comme un mot de passe root. Pourquoi deux ? Pour la <strong>rotation sans interruption</strong> : tu fais passer les applis sur key2, tu régénères key1, puis tu inverses. Stocke-les dans <strong>Azure Key Vault</strong> (rotation automatique possible) et rappelle-toi que seul un rôle autorisé à <code>listKeys</code> (Owner, Contributor, Storage Account Contributor, Reader and Data Access…) peut les lire. Tu peux aussi <strong>interdire l’accès par clé partagée</strong> (<em>Allow storage account key access = Disabled</em>) : seul Entra ID reste alors possible (et les SAS signées par clé cessent de fonctionner).</p>"
+        },
+        {
+          "h": "SAS : trois types",
+          "html": "<table><thead><tr><th>Type</th><th>Signée par</th><th>Portée</th><th>Stored access policy ?</th></tr></thead><tbody><tr><td><strong>Account SAS</strong></td><td>Clé du compte</td><td>Un ou plusieurs services du compte</td><td>Non</td></tr><tr><td><strong>Service SAS</strong></td><td>Clé du compte</td><td>Une ressource (blob, conteneur, file, partage…)</td><td>Oui</td></tr><tr><td><strong>User delegation SAS</strong></td><td>Identifiants Entra ID (clé de délégation)</td><td>Blob et ADLS Gen2</td><td>Non</td></tr></tbody></table><p>La <strong>user delegation SAS</strong> est la plus sûre : aucune clé de compte n’est exposée, et les droits sont limités à ceux de l’identité qui signe. Durée de vie maximale de la clé de délégation : 7 jours. Bonnes pratiques : HTTPS uniquement (<code>spr=https</code>), durée courte, droits minimaux, restriction d’IP possible.</p>"
+        },
+        {
+          "h": "Schéma : flux d’une SAS",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Flux d une user delegation SAS'><rect class='id' x='15' y='40' width='170' height='90' rx='6'/><text class='t tc tb' x='100' y='65'>Ton application</text><text class='ts tc' x='100' y='88'>(identité Entra,</text><text class='ts tc' x='100' y='106'>rôle Data requis)</text><rect class='box2' x='255' y='40' width='170' height='90' rx='6'/><text class='t tc tb' x='340' y='65'>Client / tiers</text><text class='ts tc' x='340' y='92'>sans compte Azure</text><rect class='st' x='495' y='40' width='170' height='90' rx='6'/><text class='t tc tb' x='580' y='65'>Storage account</text><text class='ts tc' x='580' y='92'>vérifie signature</text><text class='ts tc' x='580' y='110'>et droits</text><line class='arrow' x1='185' y1='70' x2='255' y2='70' marker-end='url(#arr)'/><text class='ts tc' x='220' y='60'>2 URL</text><line class='arrow' x1='425' y1='70' x2='495' y2='70' marker-end='url(#arr)'/><text class='ts tc' x='460' y='60'>3 appel</text><rect class='box2' x='15' y='160' width='240' height='40' rx='6'/><text class='ts tc' x='135' y='185'>1 Clé de délégation (Entra ID)</text><line class='arrow' x1='100' y1='130' x2='100' y2='160' marker-end='url(#arr)'/><rect class='box' x='15' y='225' width='650' height='85' rx='6'/><text class='t tb' x='30' y='248'>Anatomie d une SAS (jeton ajouté à l URL du blob)</text><text class='tm' x='30' y='272'>https://acct.blob.core.windows.net/cont/f.pdf?sp=r&amp;se=2026-12-31T23:00Z&amp;sr=b&amp;spr=https&amp;sig=...</text><text class='ts' x='30' y='296'>sp = permissions   se = expiration   sr = ressource   spr = protocole   sig = signature</text></svg>",
+          "caption": "Ton appli signe (via Entra ID) puis remet à un client un URL qui porte son propre badge temporaire."
+        },
+        {
+          "h": "Stored access policy : révoquer une SAS",
+          "html": "<p>Une SAS classique ne peut pas être annulée : tant qu’elle n’a pas expiré, elle marche. La parade est la <strong>stored access policy</strong> : une stratégie nommée (droits, début, fin) attachée à un <strong>conteneur, partage, file ou table</strong> (5 maximum par ressource). Tu génères des service SAS qui <em>référencent</em> la policy ; pour tout révoquer, tu supprimes ou modifies la policy. Sans policy, la seule révocation pour une SAS signée par clé est de <strong>régénérer la clé</strong> (et ça casse tout le reste).</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : la stored access policy <strong>ne fonctionne pas avec une user delegation SAS</strong> (ni avec une account SAS). Pour révoquer une user delegation SAS, il faut révoquer la clé de délégation ou retirer le rôle de l’identité signataire. Et « révoquer une SAS d’un service SAS sans casser les clés » = stored access policy."
+        },
+        {
+          "h": "Entra ID : rôles de gestion contre rôles Data",
+          "html": "<p>Azure RBAC a deux plans. <strong>Plan de gestion</strong> : créer/configurer le compte (Owner, Contributor, Storage Account Contributor). <strong>Plan de données</strong> : lire/écrire le contenu (<strong>Storage Blob Data Reader / Contributor / Owner</strong>, Storage Queue Data Contributor, Storage File Data SMB Share Contributor…). Un Contributor n’a pas, par ce rôle, accès aux blobs avec Entra ID, mais il peut <em>lister les clés</em> et donc tout lire avec la clé. Pour appliquer le moindre privilège : donne un rôle Data sur le conteneur et désactive l’accès par clé partagée.</p><p><strong>Accès anonyme</strong> : au niveau conteneur, <em>Private</em> (défaut), <em>Blob</em> ou <em>Container</em> (lecture publique sans authentification). Pour l’interdire partout, désactive <em>Allow Blob anonymous access</em> sur le compte.</p>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : une SAS user delegation ≈ une <strong>presigned URL</strong> signée par un rôle IAM (et non par la clé d’accès du compte). Les rôles « Data » ≈ les politiques IAM sur s3:GetObject ; il n’y a pas d’équivalent direct à la stored access policy."
+        },
+        {
+          "h": "Réseau : pare-feu, service endpoints, private endpoints",
+          "html": "<p>Par défaut un compte accepte le trafic de partout (si authentifié). Tu peux passer à <strong>Enabled from selected virtual networks and IP addresses</strong> : le pare-feu refuse tout sauf :</p><ul><li><strong>Règles IP</strong> (adresses publiques/CIDR ; pas de plages privées) ;</li><li><strong>Sous-réseaux de VNet</strong> avec un <strong>service endpoint</strong> <code>Microsoft.Storage</code> : gratuit, le trafic reste sur le réseau Microsoft mais la cible reste l’adresse publique du compte ;</li><li><strong>Private endpoint</strong> : une interface avec <strong>IP privée</strong> dans ton VNet (un par sous-ressource : blob, file…), avec une zone DNS privée <code>privatelink.blob.core.windows.net</code> ; accessible depuis on-premises via VPN/ExpressRoute. Payant (heure + données).</li><li><strong>Exceptions</strong> : <em>Allow trusted Microsoft services</em> (Azure Backup, Site Recovery, Event Grid…), logs, métriques.</li></ul>"
+        },
+        {
+          "h": "Schéma : qui passe le pare-feu ?",
+          "svg": "<svg viewBox='0 0 680 330' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Chemins réseau autorisés vers un compte de stockage'><rect class='ko' x='15' y='15' width='215' height='50' rx='6'/><text class='t tc' x='122' y='45'>Internet (IP inconnue)</text><rect class='box2' x='15' y='85' width='215' height='50' rx='6'/><text class='t tc' x='122' y='115'>IP du bureau (règle IP)</text><rect class='box2' x='15' y='155' width='215' height='50' rx='6'/><text class='ts tc' x='122' y='185'>VM subnet + service endpoint</text><rect class='box2' x='15' y='225' width='215' height='50' rx='6'/><text class='t tc' x='122' y='255'>VM / on-premises (privé)</text><rect class='warn' x='290' y='15' width='90' height='260' rx='6'/><text class='t tc tb' x='335' y='40'>Pare-feu</text><text class='ts tc' x='335' y='60'>deny par</text><text class='ts tc' x='335' y='76'>défaut</text><line class='arrow' x1='230' y1='40' x2='290' y2='40' marker-end='url(#arr)'/><text class='ts tc' x='260' y='32'>refusé</text><line class='arrow' x1='230' y1='110' x2='290' y2='110' marker-end='url(#arr)'/><line class='arrow' x1='230' y1='180' x2='290' y2='180' marker-end='url(#arr)'/><rect class='st' x='430' y='15' width='235' height='260' rx='6'/><text class='t tc tb' x='547' y='40'>Storage account</text><text class='ts tc' x='547' y='64'>point d accès public</text><line class='arrow' x1='380' y1='110' x2='430' y2='110' marker-end='url(#arr)'/><line class='arrow' x1='380' y1='180' x2='430' y2='180' marker-end='url(#arr)'/><rect class='box' x='430' y='120' width='235' height='60' rx='6'/><text class='t tc tb' x='547' y='145'>Private endpoint</text><text class='ts tc' x='547' y='165'>IP privée 10.0.1.5</text><line class='arrow' x1='230' y1='250' x2='430' y2='150' marker-end='url(#arr)'/><text class='ts tc' x='330' y='236'>Private Link</text><text class='ts tc' x='547' y='205'>Exception : trusted</text><text class='ts tc' x='547' y='222'>Microsoft services</text><rect class='box2' x='15' y='290' width='650' height='32' rx='6'/><text class='ts tc' x='340' y='311'>Le service endpoint reste une adresse publique ; le private endpoint donne une IP privée</text></svg>",
+          "caption": "Le pare-feu s’applique à l’endpoint public ; le private endpoint est un chemin séparé, privé."
+        },
+        {
+          "h": "Chiffrement au repos et identité pour Azure Files",
+          "html": "<p><strong>SSE</strong> (Storage Service Encryption) : chiffrement AES 256 de toutes les données au repos, <strong>toujours actif</strong>, impossible à désactiver. Clés : <strong>gérées par Microsoft</strong> (défaut) ou <strong>CMK</strong> (customer-managed keys) stockées dans Key Vault (ou Managed HSM), avec soft delete et purge protection obligatoires ; une identité managée du compte accède à la clé. Le <strong>chiffrement d’infrastructure</strong> ajoute une seconde couche de chiffrement avec une clé distincte, à décider <strong>à la création</strong>. En transit : HTTPS (secure transfer required) et TLS minimum 1.2.</p><p><strong>Azure Files et identité</strong> (accès SMB par identité, aperçu des scénarios cloud-only) : trois sources possibles, <strong>AD DS</strong> (domaine on-premises), <strong>Microsoft Entra Kerberos</strong> (identités hybrides ; les identités cloud-only sont aussi prises en charge, avec des prérequis clients Windows récents) et <strong>Microsoft Entra Domain Services</strong>. Les droits de partage sont donnés par des rôles RBAC (Storage File Data SMB Share Reader/Contributor), les droits fichier/dossier par des ACL NTFS.</p>"
+        },
+        {
+          "callout": "tip",
+          "html": "Réflexe d’examen : « effort administratif minimal » + accès d’applis Azure = <strong>managed identity + rôle Data</strong>. « Partager un fichier avec un tiers pour 2 heures » = <strong>SAS</strong>. « Plusieurs comptes, aucune IP publique » = <strong>private endpoint</strong>."
+        }
+      ],
+      "awsBridge": "Presigned URL S3 ≈ SAS (surtout user delegation SAS signée via Entra ID plutôt que par la clé du compte). Politique de bucket / IAM ≈ rôles RBAC Data. Block Public Access ≈ désactiver l’accès anonyme au niveau du compte. VPC endpoint gateway pour S3 ≈ service endpoint Microsoft.Storage ; VPC interface endpoint (PrivateLink) ≈ private endpoint. SSE-S3 ≈ clés gérées par Microsoft, SSE-KMS ≈ CMK dans Key Vault.",
+      "keyPoints": [
+        "2 clés d’accès par compte pour la rotation ; stockage dans Key Vault",
+        "Account SAS et service SAS = signées par clé ; user delegation SAS = signée par Entra ID, la plus sûre",
+        "Stored access policy : révocation des service SAS seulement (5 par ressource)",
+        "Rôles de gestion ≠ rôles Data ; Contributor peut lister les clés",
+        "On peut désactiver l’accès par clé partagée et l’accès anonyme",
+        "Service endpoint = adresse publique, gratuit ; private endpoint = IP privée, payant",
+        "SSE toujours actif ; CMK dans Key Vault ; chiffrement d’infrastructure à la création"
+      ],
+      "glossary": [
+        {
+          "term": "SAS",
+          "def": "Shared Access Signature : jeton d’accès délégué limité (droits, durée, ressource)."
+        },
+        {
+          "term": "Stored access policy",
+          "def": "Règle nommée sur un conteneur/partage servant à contrôler et révoquer des service SAS."
+        },
+        {
+          "term": "User delegation SAS",
+          "def": "SAS signée avec des identifiants Entra ID, sans clé de compte."
+        },
+        {
+          "term": "Service endpoint",
+          "def": "Route du sous-réseau vers le service Azure via le backbone ; la cible reste publique."
+        },
+        {
+          "term": "Private endpoint",
+          "def": "Interface réseau à IP privée dans ton VNet vers une ressource PaaS (Private Link)."
+        },
+        {
+          "term": "CMK",
+          "def": "Customer-managed key : clé de chiffrement que tu gères dans Key Vault."
+        },
+        {
+          "term": "SSE",
+          "def": "Storage Service Encryption : chiffrement AES 256 au repos."
+        }
+      ],
+      "lab": {
+        "title": "SAS, pare-feu et accès Entra ID",
+        "goal": "Créer un conteneur privé, une user delegation SAS, puis restreindre le compte par le pare-feu",
+        "cost": "Gratuit (service endpoint) ; private endpoint non utilisé",
+        "steps": [
+          "Crée (ou réutilise) un compte, un conteneur privé et envoie un fichier",
+          "Attribue-toi Storage Blob Data Contributor sur le compte (IAM)",
+          "Génère une user delegation SAS (lecture, 1 heure) et teste l’URL dans un navigateur privé",
+          "Networking : Selected networks, ajoute ton IP publique ; teste ensuite depuis une autre IP (Cloud Shell) : refusé",
+          "Configuration : désactive Allow storage account key access et observe l’erreur avec --auth-mode key"
+        ],
+        "cli": "STO=<ton-compte>\nRG=rg-sto\naz role assignment create --assignee $(az ad signed-in-user show --query id -o tsv) --role 'Storage Blob Data Contributor' --scope $(az storage account show -n $STO -g $RG --query id -o tsv)\naz storage container create --account-name $STO -n docs --auth-mode login\necho hello > a.txt\naz storage blob upload --account-name $STO -c docs -n a.txt -f a.txt --auth-mode login\naz storage blob generate-sas --account-name $STO -c docs -n a.txt --permissions r --expiry $(date -u -d '+1 hour' +%Y-%m-%dT%H:%MZ) --https-only --as-user --auth-mode login --full-uri\naz storage account update -n $STO -g $RG --default-action Deny\naz storage account network-rule add -n $STO -g $RG --ip-address <ton-ip>\naz storage account update -n $STO -g $RG --allow-shared-key-access false",
+        "cleanup": "az group delete -n rg-sto --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_07-Manage_Azure_Storage.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Sécuriser Azure Storage",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/blobs/security-recommendations"
+        },
+        {
+          "t": "Microsoft Learn — Signatures d’accès partagé (SAS)",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-sas-overview"
+        },
+        {
+          "t": "Microsoft Learn — Pare-feux et réseaux virtuels de stockage",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-network-security"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Pourquoi 2 clés d’accès ?",
+          "a": "Rotation sans interruption : on bascule sur key2 puis on régénère key1."
+        },
+        {
+          "q": "Quelle SAS est la plus sûre ?",
+          "a": "La user delegation SAS (signée via Entra ID, pas la clé du compte)."
+        },
+        {
+          "q": "Comment révoquer une service SAS sans changer les clés ?",
+          "a": "La rattacher à une stored access policy et supprimer/modifier la policy."
+        },
+        {
+          "q": "Une stored access policy marche-t-elle avec user delegation SAS ?",
+          "a": "Non."
+        },
+        {
+          "q": "Combien de stored access policies par ressource ?",
+          "a": "5 au maximum."
+        },
+        {
+          "q": "Durée max de la clé de délégation (user delegation) ?",
+          "a": "7 jours."
+        },
+        {
+          "q": "Rôle pour lire des blobs avec Entra ID ?",
+          "a": "Storage Blob Data Reader (rôle Data, pas un rôle de gestion)."
+        },
+        {
+          "q": "Pourquoi un Contributor peut-il quand même lire les données ?",
+          "a": "Il peut lister les clés d’accès."
+        },
+        {
+          "q": "Service endpoint vs private endpoint ?",
+          "a": "Service endpoint : adresse publique, gratuit. Private endpoint : IP privée dans le VNet, payant."
+        },
+        {
+          "q": "Que permet « Allow trusted Microsoft services » ?",
+          "a": "Laisser passer certains services Azure (Backup, Event Grid…) malgré le pare-feu."
+        },
+        {
+          "q": "Le chiffrement SSE peut-il être désactivé ?",
+          "a": "Non, il est toujours actif ; tu choisis seulement la clé (Microsoft ou CMK)."
+        },
+        {
+          "q": "Prérequis Key Vault pour une CMK ?",
+          "a": "Soft delete et purge protection activés."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "st-02-q1",
+          "type": "single",
+          "q": "You must let a partner download one blob for 2 hours without giving them an Azure account or the account keys. You need minimal administrative effort and the most secure option. What should you use?",
+          "choices": [
+            "Partager la clé d’accès key2",
+            "Une user delegation SAS en lecture avec expiration à 2 heures",
+            "Un rôle Storage Blob Data Owner",
+            "Activer l’accès anonyme sur le conteneur"
+          ],
+          "answer": 1,
+          "explain": "Une user delegation SAS donne un accès limité dans le temps sans exposer de clé. La clé donne un accès total, le rôle suppose un compte Entra, l’accès anonyme est public et permanent."
+        },
+        {
+          "id": "st-02-q2",
+          "type": "single",
+          "q": "You issued service SAS tokens for a container. One was leaked. You must revoke it without impacting applications that use the account keys. What should you have configured?",
+          "choices": [
+            "Une account SAS",
+            "Une stored access policy référencée par la SAS",
+            "Une user delegation SAS",
+            "Un private endpoint"
+          ],
+          "answer": 1,
+          "explain": "Supprimer ou modifier la stored access policy révoque les SAS qui y sont liées. Une account SAS ne peut pas référencer de policy, et régénérer la clé casserait les applications."
+        },
+        {
+          "id": "st-02-q3",
+          "type": "yesno",
+          "q": "Your company uses a storage account with blob containers. For each statement, choose Yes or No.",
+          "statements": [
+            "Une stored access policy peut révoquer une user delegation SAS.",
+            "Une user delegation SAS est signée avec des identifiants Entra ID.",
+            "Le rôle Contributor suffit à lister les clés d’accès du compte."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "La policy ne s’applique pas à la user delegation SAS. Celle-ci est signée via Entra ID. Contributor inclut listKeys."
+        },
+        {
+          "id": "st-02-q4",
+          "type": "single",
+          "q": "An Azure VM in a subnet must access a storage account over the Microsoft backbone at no extra cost, and the account firewall must block the internet. What should you configure?",
+          "choices": [
+            "Un private endpoint",
+            "Un service endpoint Microsoft.Storage sur le sous-réseau + règle de réseau virtuel sur le compte",
+            "Une règle IP avec l’adresse privée de la VM",
+            "Une zone DNS publique"
+          ],
+          "answer": 1,
+          "explain": "Le service endpoint est gratuit. Le private endpoint est payant. Les règles IP n’acceptent pas d’adresses privées."
+        },
+        {
+          "id": "st-02-q5",
+          "type": "single",
+          "q": "On-premises servers connected through ExpressRoute must reach a storage account using only private IP addresses. What should you deploy?",
+          "choices": [
+            "Un service endpoint",
+            "Une règle IP du pare-feu",
+            "Un private endpoint",
+            "Une SAS"
+          ],
+          "answer": 2,
+          "explain": "Seul le private endpoint offre une IP privée accessible via VPN/ExpressRoute. Un service endpoint ne s’étend pas à on-premises."
+        },
+        {
+          "id": "st-02-q6",
+          "type": "multi",
+          "q": "Which two roles let a user read blob data with Microsoft Entra authorization? (Choisis 2 réponses)",
+          "choices": [
+            "Storage Blob Data Reader",
+            "Storage Account Contributor",
+            "Storage Blob Data Contributor",
+            "Reader"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Storage Blob Data Reader et Contributor sont des rôles Data. Storage Account Contributor et Reader sont des rôles de gestion sans droit de lecture des blobs via Entra."
+        },
+        {
+          "id": "st-02-q7",
+          "type": "single",
+          "q": "You want to ensure that nobody can use the storage account keys or SAS signed by them. All apps already use managed identities. What should you do?",
+          "choices": [
+            "Régénérer les deux clés",
+            "Désactiver Allow storage account key access",
+            "Activer le chiffrement d’infrastructure",
+            "Activer Hierarchical namespace"
+          ],
+          "answer": 1,
+          "explain": "Désactiver l’accès par clé partagée force Entra ID. Régénérer les clés n’interdit pas leur usage futur."
+        },
+        {
+          "id": "st-02-q8",
+          "type": "single",
+          "q": "You must control the encryption key of a storage account yourself and be able to rotate it. Which configuration should you use?",
+          "choices": [
+            "Désactiver SSE",
+            "Customer-managed key dans Key Vault avec une identité managée",
+            "Utiliser la key1 du compte",
+            "Utiliser TLS 1.0"
+          ],
+          "answer": 1,
+          "explain": "SSE ne se désactive pas. Une CMK dans Key Vault (avec soft delete et purge protection) permet de gérer la clé."
+        },
+        {
+          "id": "st-02-q9",
+          "type": "multi",
+          "q": "Which two Azure Files identity sources can you use for SMB access? (Choisis 2 réponses)",
+          "choices": [
+            "On-premises AD DS",
+            "Microsoft Entra Domain Services",
+            "Clé SAS",
+            "Windows Hello"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "AD DS, Entra Domain Services (et Entra Kerberos) sont les sources prises en charge. SAS et Windows Hello n’en font pas partie."
+        }
+      ]
+    },
+    {
+      "id": "st-03",
+      "title": "Azure Blob Storage",
+      "minutes": 35,
+      "hook": "Pense à une bibliothèque : les livres du moment sont sur la table à l’entrée (Hot, accès instantané, loyer du mètre carré élevé), les anciens au sous-sol (Cool, moins cher mais il faut descendre), et les très vieux archives dans un entrepôt externe (Archive : quasi gratuit à garder, mais il faut les faire revenir, ce qui prend des heures).",
+      "objectives": [
+        "Décrire conteneurs et types de blob (block, append, page)",
+        "Choisir entre Hot, Cool, Cold et Archive et connaître les durées minimales",
+        "Expliquer la réhydratation et sa priorité",
+        "Écrire une règle de lifecycle management",
+        "Utiliser versioning, soft delete, snapshots, change feed, object replication et l’immuabilité"
+      ],
+      "sections": [
+        {
+          "h": "Conteneurs et types de blob",
+          "html": "<p>Un <strong>conteneur</strong> regroupe des blobs (comme un bucket S3, sans sous-conteneurs). Le niveau d’accès du conteneur (privé, blob, conteneur) pilote l’accès anonyme. Trois types de blob :</p><table><thead><tr><th>Type</th><th>Usage</th></tr></thead><tbody><tr><td><strong>Block blob</strong></td><td>Fichiers, médias, sauvegardes : le cas courant, supporte les niveaux</td></tr><tr><td><strong>Append blob</strong></td><td>Ajout seul (journaux)</td></tr><tr><td><strong>Page blob</strong></td><td>Accès aléatoire (disques VHD)</td></tr></tbody></table>"
+        },
+        {
+          "h": "Niveaux d’accès (access tiers)",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Niveaux d accès Hot, Cool, Cold, Archive'><rect class='ko' x='15' y='40' width='150' height='150' rx='6'/><text class='t tc tb' x='90' y='65'>Hot</text><text class='ts tc' x='90' y='90'>En ligne</text><text class='ts tc' x='90' y='110'>Pas de minimum</text><text class='ts tc' x='90' y='135'>Stockage : cher</text><text class='ts tc' x='90' y='155'>Accès : bon marché</text><rect class='warn' x='185' y='40' width='150' height='150' rx='6'/><text class='t tc tb' x='260' y='65'>Cool</text><text class='ts tc' x='260' y='90'>En ligne</text><text class='ts tc' x='260' y='110'>Minimum 30 jours</text><text class='ts tc' x='260' y='135'>Stockage : moins cher</text><text class='ts tc' x='260' y='155'>Accès : plus cher</text><rect class='st' x='355' y='40' width='150' height='150' rx='6'/><text class='t tc tb' x='430' y='65'>Cold</text><text class='ts tc' x='430' y='90'>En ligne</text><text class='ts tc' x='430' y='110'>Minimum 90 jours</text><text class='ts tc' x='430' y='135'>Stockage : bas</text><text class='ts tc' x='430' y='155'>Accès : élevé</text><rect class='id' x='525' y='40' width='140' height='150' rx='6'/><text class='t tc tb' x='595' y='65'>Archive</text><text class='ts tc' x='595' y='90'>Hors ligne</text><text class='ts tc' x='595' y='110'>Minimum 180 jours</text><text class='ts tc' x='595' y='135'>Stockage : le plus bas</text><text class='ts tc' x='595' y='155'>Réhydratation requise</text><line class='arrow' x1='165' y1='215' x2='525' y2='215' marker-end='url(#arr)'/><text class='ts tc' x='340' y='205'>Données de moins en moins consultées</text><rect class='box2' x='15' y='235' width='650' height='50' rx='6'/><text class='ts tc' x='340' y='257'>Retirer un blob avant la durée minimale = frais de suppression anticipée</text><text class='ts tc' x='340' y='276'>Archive : lecture impossible tant que le blob n est pas réhydraté (Hot, Cool ou Cold)</text></svg>",
+          "caption": "Plus le niveau est froid, moins le stockage coûte, plus la lecture coûte."
+        },
+        {
+          "h": "Détails des niveaux",
+          "html": "<p>Le niveau <strong>par défaut du compte</strong> est Hot ou Cool ; chaque blob peut avoir son propre niveau (Hot, Cool, Cold ou Archive). <strong>Durées minimales</strong> : Cool 30 jours, Cold 90 jours, Archive 180 jours ; en dessous, tu paies l’<strong>early deletion fee</strong> si tu supprimes ou changes de niveau. Hot, Cool et Cold restent <strong>en ligne</strong> (millisecondes) ; Archive est <strong>hors ligne</strong>.</p><p><strong>Réhydratation</strong> d’un blob Archive : on change son niveau vers Hot/Cool/Cold, ou on le copie vers un autre blob en ligne. La priorité <strong>Standard</strong> prend jusqu’à 15 heures ; la priorité <strong>High</strong> est plus rapide (souvent moins d’une heure pour de petits blobs) mais plus chère.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : un blob en Archive <strong>ne se lit pas</strong> ; il faut le réhydrater (jusqu’à 15 h en priorité standard). Archive n’existe pas sur les comptes ZRS/GZRS/RA-GZRS, et n’est pas défini comme niveau par défaut du compte. Cool = 30 j, Cold = 90 j, Archive = 180 j de durée minimale."
+        },
+        {
+          "h": "Cycle de vie (lifecycle management)",
+          "html": "<p>Une <strong>policy</strong> de compte contient des règles qui déplacent ou suppriment automatiquement les blobs selon l’âge (dernière modification, création, ou dernier accès si le suivi du dernier accès est activé). Filtres : types de blob, préfixes, balises. Le moteur tourne <strong>une fois par jour</strong>. C’est la solution à « le moins d’effort administratif » pour réduire les coûts. Exemple :</p><pre>{\n  \"rules\": [\n    {\n      \"name\": \"archive-logs\",\n      \"enabled\": true,\n      \"type\": \"Lifecycle\",\n      \"definition\": {\n        \"filters\": {\n          \"blobTypes\": [\n            \"blockBlob\"\n          ],\n          \"prefixMatch\": [\n            \"logs/\"\n          ]\n        },\n        \"actions\": {\n          \"baseBlob\": {\n            \"tierToCool\": {\n              \"daysAfterModificationGreaterThan\": 30\n            },\n            \"tierToArchive\": {\n              \"daysAfterModificationGreaterThan\": 90\n            },\n            \"delete\": {\n              \"daysAfterModificationGreaterThan\": 365\n            }\n          }\n        }\n      }\n    }\n  ]\n}</pre>"
+        },
+        {
+          "h": "Schéma : cycle de vie Hot, Cool, Archive",
+          "svg": "<svg viewBox='0 0 680 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Cycle de vie : Hot, Cool, Archive puis suppression avec les jours'><line class='line' x1='40' y1='120' x2='640' y2='120'/><rect class='ko' x='40' y='70' width='200' height='40' rx='6'/><text class='t tc tb' x='140' y='96'>Hot</text><rect class='warn' x='240' y='70' width='180' height='40' rx='6'/><text class='t tc tb' x='330' y='96'>Cool</text><rect class='id' x='420' y='70' width='150' height='40' rx='6'/><text class='t tc tb' x='495' y='96'>Archive</text><rect class='box2' x='570' y='70' width='70' height='40' rx='6'/><text class='t tc tb' x='605' y='96'>Delete</text><line class='line' x1='240' y1='60' x2='240' y2='135'/><line class='line' x1='420' y1='60' x2='420' y2='135'/><line class='line' x1='570' y1='60' x2='570' y2='135'/><text class='ts' x='40' y='160'>Jour 0</text><text class='ts' x='212' y='160'>après 30 j</text><text class='ts' x='392' y='160'>après 90 j</text><text class='ts' x='542' y='160'>après 365 j</text><text class='ts' x='40' y='50'>Création / dernière modification</text><rect class='box2' x='40' y='185' width='600' height='60' rx='6'/><text class='ts tc' x='340' y='208'>Règle : filtre blockBlob + préfixe logs/, actions tierToCool 30, tierToArchive 90, delete 365</text><text class='ts tc' x='340' y='230'>Moteur exécuté une fois par jour, effet pas immédiat</text></svg>",
+          "caption": "Même règle que le JSON ci-dessus : 30 jours, 90 jours, 365 jours."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : S3 Standard ≈ Hot, S3 Standard-IA ≈ Cool, S3 Glacier Instant Retrieval ≈ Cold, S3 Glacier Flexible / Deep Archive ≈ Archive. Une règle S3 Lifecycle ≈ une règle lifecycle management Azure (JSON, déclenchée quotidiennement). S3 Intelligent-Tiering n’a pas d’équivalent exact : Azure propose seulement le suivi du dernier accès comme condition."
+        },
+        {
+          "h": "Protection des données",
+          "html": "<table><thead><tr><th>Fonction</th><th>Rôle</th></tr></thead><tbody><tr><td><strong>Versioning</strong></td><td>Chaque écrasement ou suppression conserve l’ancienne version, restaurable</td></tr><tr><td><strong>Soft delete (blobs)</strong></td><td>Corbeille : un blob supprimé reste récupérable 1 à 365 jours (7 par défaut)</td></tr><tr><td><strong>Soft delete (conteneurs)</strong></td><td>Même idée pour les conteneurs entiers</td></tr><tr><td><strong>Snapshot</strong></td><td>Copie lecture seule d’un blob à un instant T, créée à la demande</td></tr><tr><td><strong>Change feed</strong></td><td>Journal ordonné des créations/modifications/suppressions (conteneur <code>$blobchangefeed</code>)</td></tr><tr><td><strong>Point-in-time restore</strong></td><td>Restaure des block blobs à une date ; requiert versioning, change feed et soft delete</td></tr></tbody></table>"
+        },
+        {
+          "h": "Object replication",
+          "html": "<p>La <strong>object replication</strong> copie de façon asynchrone des blobs d’un conteneur source vers un conteneur destination (autre compte, autre région possible), selon des règles avec filtres de préfixe. Prérequis : <strong>versioning activé sur les deux comptes</strong> et <strong>change feed activé sur le compte source</strong>. Les comptes sont des Standard GPv2 ou Premium block blobs.</p>"
+        },
+        {
+          "h": "Schéma : object replication",
+          "svg": "<svg viewBox='0 0 680 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Object replication entre deux comptes'><rect class='st' x='15' y='30' width='250' height='150' rx='6'/><text class='t tc tb' x='140' y='55'>Compte source</text><text class='ts tc' x='140' y='85'>Versioning : ON</text><text class='ts tc' x='140' y='108'>Change feed : ON</text><text class='ts tc' x='140' y='131'>conteneur docs</text><rect class='st' x='415' y='30' width='250' height='150' rx='6'/><text class='t tc tb' x='540' y='55'>Compte destination</text><text class='ts tc' x='540' y='85'>Versioning : ON</text><text class='ts tc' x='540' y='108'>(autre région possible)</text><text class='ts tc' x='540' y='131'>conteneur docs-copie</text><line class='arrow' x1='265' y1='105' x2='415' y2='105' marker-end='url(#arr)'/><text class='ts tc' x='340' y='92'>asynchrone</text><text class='ts tc' x='340' y='128'>règle + filtre</text><rect class='warn' x='15' y='200' width='650' height='45' rx='6'/><text class='t tc' x='340' y='220'>Prérequis : versioning sur source ET destination, change feed sur la source</text><text class='ts tc' x='340' y='238'>Le destination est en lecture seule pour les blobs répliqués</text></svg>",
+          "caption": "Une règle de réplication relie un conteneur source à un conteneur destination."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « object replication » exige versioning (source ET destination) + change feed (source). Sans eux, la création de la règle échoue. Et ce n’est pas du failover : c’est une copie de blobs choisis, pas la redondance du compte."
+        },
+        {
+          "h": "Immuabilité (WORM)",
+          "html": "<p>Le stockage <strong>immuable</strong> empêche modification et suppression (Write Once, Read Many) pour la conformité. Deux mécanismes : <strong>time-based retention</strong> (durée fixe, qui peut être verrouillée : <em>locked</em>, irréversible) et <strong>legal hold</strong> (sans date, levé à la main). Applicables au niveau conteneur ou, avec versioning, au niveau version.</p>"
+        }
+      ],
+      "awsBridge": "Classes S3 contre tiers Azure : Standard = Hot, Standard-IA = Cool, Glacier IR = Cold, Glacier/Deep Archive = Archive (réhydratation ≈ restore Glacier). S3 Lifecycle ≈ lifecycle management policy (JSON). Versioning S3 ≈ versioning blob ; MFA Delete n’a pas d’équivalent direct, le soft delete s’en rapproche. Cross-Region Replication ≈ object replication (même prérequis de versioning, plus le change feed côté Azure). S3 Object Lock ≈ stockage immuable (WORM, legal hold).",
+      "keyPoints": [
+        "Block blob pour les fichiers, append pour les logs, page pour les disques",
+        "Durées minimales : Cool 30 j, Cold 90 j, Archive 180 j",
+        "Archive = hors ligne, réhydratation Standard jusqu’à 15 h, High plus rapide et plus chère",
+        "Archive impossible sur ZRS/GZRS/RA-GZRS",
+        "Lifecycle management : règles JSON exécutées chaque jour, solution au moindre effort",
+        "Soft delete 7 jours par défaut ; versioning conserve les anciennes versions",
+        "Object replication = versioning (2 comptes) + change feed (source)",
+        "Immuabilité : time-based retention (lockable) ou legal hold"
+      ],
+      "glossary": [
+        {
+          "term": "Access tier",
+          "def": "Niveau Hot, Cool, Cold ou Archive qui règle le compromis coût stockage / coût accès."
+        },
+        {
+          "term": "Rehydration",
+          "def": "Retour d’un blob Archive vers un niveau en ligne (Standard ou High priority)."
+        },
+        {
+          "term": "Lifecycle management",
+          "def": "Policy de compte qui change le niveau ou supprime les blobs automatiquement."
+        },
+        {
+          "term": "Soft delete",
+          "def": "Corbeille temporaire pour blobs ou conteneurs supprimés."
+        },
+        {
+          "term": "Change feed",
+          "def": "Journal ordonné des modifications de blobs."
+        },
+        {
+          "term": "Object replication",
+          "def": "Copie asynchrone de blobs entre conteneurs."
+        },
+        {
+          "term": "WORM / Legal hold",
+          "def": "Immuabilité : écriture une fois, lecture multiple ; hold sans date de fin."
+        }
+      ],
+      "lab": {
+        "title": "Niveaux, lifecycle et soft delete",
+        "goal": "Charger un blob, changer son niveau, créer une règle de lifecycle, activer versioning et soft delete, restaurer un blob supprimé",
+        "cost": "Quelques centimes",
+        "steps": [
+          "Dans le compte, crée un conteneur data et envoie un fichier",
+          "Change le niveau du blob en Cool, puis observe Last modified et Access tier changed",
+          "Data management > Lifecycle management : ajoute une règle (Cool à 30 j, Archive à 90 j, Delete à 365 j) ou colle le JSON en mode code",
+          "Data protection : active soft delete (7 j), versioning et change feed",
+          "Supprime le blob puis restaure-le via Show deleted blobs > Undelete",
+          "Teste l’accès à un blob en Archive : erreur tant qu’il n’est pas réhydraté (optionnel)"
+        ],
+        "cli": "STO=<ton-compte>\naz storage container create --account-name $STO -n data --auth-mode login\necho v1 > f.txt\naz storage blob upload --account-name $STO -c data -n f.txt -f f.txt --auth-mode login\naz storage blob set-tier --account-name $STO -c data -n f.txt --tier Cool --auth-mode login\naz storage account blob-service-properties update -n $STO -g rg-sto --enable-delete-retention true --delete-retention-days 7 --enable-container-delete-retention true --container-delete-retention-days 7 --enable-versioning true --enable-change-feed true\naz storage account management-policy create --account-name $STO -g rg-sto --policy @policy.json\naz storage blob delete --account-name $STO -c data -n f.txt --auth-mode login\naz storage blob undelete --account-name $STO -c data -n f.txt --auth-mode login",
+        "cleanup": "az group delete -n rg-sto --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_07-Manage_Azure_Storage.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Niveaux d’accès Blob",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/blobs/access-tiers-overview"
+        },
+        {
+          "t": "Microsoft Learn — Gestion du cycle de vie",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/blobs/lifecycle-management-overview"
+        },
+        {
+          "t": "Microsoft Learn — Réplication d’objets",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/blobs/object-replication-overview"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Trois types de blob ?",
+          "a": "Block (fichiers), append (logs), page (disques, accès aléatoire)."
+        },
+        {
+          "q": "Durée minimale de Cool, Cold, Archive ?",
+          "a": "30, 90 et 180 jours."
+        },
+        {
+          "q": "Quels niveaux sont hors ligne ?",
+          "a": "Archive seulement."
+        },
+        {
+          "q": "Temps de réhydratation Standard depuis Archive ?",
+          "a": "Jusqu’à 15 heures ; High priority est plus rapide et plus chère."
+        },
+        {
+          "q": "Comment réhydrater un blob Archive ?",
+          "a": "Changer son niveau (Hot/Cool/Cold) ou le copier vers un blob en ligne."
+        },
+        {
+          "q": "Où Archive est-il indisponible ?",
+          "a": "Comptes ZRS, GZRS et RA-GZRS."
+        },
+        {
+          "q": "À quelle fréquence tourne le lifecycle management ?",
+          "a": "Une fois par jour."
+        },
+        {
+          "q": "Solution au moindre effort pour archiver les vieux logs ?",
+          "a": "Une règle de lifecycle management."
+        },
+        {
+          "q": "Prérequis de l’object replication ?",
+          "a": "Versioning sur source et destination, change feed sur la source."
+        },
+        {
+          "q": "Rétention par défaut du soft delete ?",
+          "a": "7 jours (réglable de 1 à 365)."
+        },
+        {
+          "q": "Différence versioning / snapshot ?",
+          "a": "Versioning est automatique à chaque modification ; le snapshot est créé à la demande."
+        },
+        {
+          "q": "Time-based retention verrouillée : réversible ?",
+          "a": "Non, une policy locked ne peut plus être raccourcie ni supprimée."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "st-03-q1",
+          "type": "single",
+          "q": "Your company stores logs that are never read after 90 days but must be kept for 7 years. You need the lowest storage cost with the least administrative effort. What should you do?",
+          "choices": [
+            "Déplacer manuellement les blobs chaque mois",
+            "Créer une règle de lifecycle management vers Archive après 90 jours",
+            "Utiliser GRS",
+            "Activer le versioning"
+          ],
+          "answer": 1,
+          "explain": "Une règle de lifecycle automatise la transition vers Archive, le niveau le moins cher. Le déplacement manuel exige de l’effort, GRS/versioning ne baissent pas le coût."
+        },
+        {
+          "id": "st-03-q2",
+          "type": "single",
+          "q": "A blob in the Archive tier must be read as quickly as possible. What should you do?",
+          "choices": [
+            "Lire directement le blob",
+            "Réhydrater avec la priorité High vers Hot",
+            "Activer le change feed",
+            "Copier vers un compte ZRS Archive"
+          ],
+          "answer": 1,
+          "explain": "Archive est hors ligne : réhydratation obligatoire. High priority est la plus rapide (Standard peut prendre jusqu’à 15 h). Archive n’est pas supporté en ZRS."
+        },
+        {
+          "id": "st-03-q3",
+          "type": "single",
+          "q": "You move a blob to the Cool tier and delete it after 10 days. What is the consequence?",
+          "choices": [
+            "Aucune",
+            "Des frais de suppression anticipée car la durée minimale est de 30 jours",
+            "Le blob passe en Archive",
+            "La suppression est refusée"
+          ],
+          "answer": 1,
+          "explain": "Cool impose 30 jours minimum ; supprimer avant entraîne l’early deletion fee."
+        },
+        {
+          "id": "st-03-q4",
+          "type": "single",
+          "q": "You need to configure object replication between two storage accounts. Which settings are required?",
+          "choices": [
+            "Versioning et change feed sur la source, versioning sur la destination",
+            "Soft delete sur les deux comptes",
+            "Hierarchical namespace sur les deux",
+            "Archive sur la destination"
+          ],
+          "answer": 0,
+          "explain": "Versioning sur les deux comptes, change feed sur la source. Les autres options ne sont pas des prérequis."
+        },
+        {
+          "id": "st-03-q5",
+          "type": "multi",
+          "q": "Which two statements about access tiers are correct? (Choisis 2 réponses)",
+          "choices": [
+            "Cool a une durée minimale de 30 jours",
+            "Archive est un niveau en ligne",
+            "Cold a une durée minimale de 90 jours",
+            "Hot a une durée minimale de 30 jours"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Cool 30 j, Cold 90 j. Archive est hors ligne (180 j), Hot n’a pas de minimum."
+        },
+        {
+          "id": "st-03-q6",
+          "type": "single",
+          "q": "Users accidentally delete containers. You need to recover them within 14 days with minimal effort. What should you enable?",
+          "choices": [
+            "Container soft delete avec 14 jours",
+            "Object replication",
+            "Change feed",
+            "Immutability policy"
+          ],
+          "answer": 0,
+          "explain": "Le soft delete de conteneur permet la restauration pendant la période configurée (1-365 jours). Les autres options ne restaurent pas un conteneur supprimé."
+        },
+        {
+          "id": "st-03-q7",
+          "type": "yesno",
+          "q": "Your company uses a general-purpose v2 account with ZRS. For each statement, choose Yes or No.",
+          "statements": [
+            "Tu peux placer un blob dans le niveau Archive.",
+            "Tu peux définir le niveau par défaut du compte à Cool.",
+            "Une règle de lifecycle peut supprimer des blobs après 365 jours."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "Archive est indisponible en ZRS. Hot/Cool sont les niveaux par défaut possibles. Le lifecycle peut aussi supprimer."
+        },
+        {
+          "id": "st-03-q8",
+          "type": "single",
+          "q": "Compliance requires that financial blobs cannot be modified or deleted for 6 years, even by administrators. What should you configure?",
+          "choices": [
+            "Soft delete",
+            "Time-based retention policy verrouillée",
+            "Versioning seul",
+            "Niveau Archive"
+          ],
+          "answer": 1,
+          "explain": "Une time-based retention policy en mode locked garantit l’immuabilité (WORM). Soft delete et versioning sont contournables par un admin ; le niveau ne protège pas."
+        },
+        {
+          "id": "st-03-q9",
+          "type": "order",
+          "q": "Dans quel ordre configures-tu l’object replication ?",
+          "items": [
+            "Activer le versioning sur la source et la destination",
+            "Activer le change feed sur la source",
+            "Créer le conteneur destination",
+            "Créer la règle de réplication sur la source"
+          ],
+          "explain": "Les prérequis (versioning, change feed) puis le conteneur cible, puis la règle."
+        },
+        {
+          "id": "st-03-q10",
+          "type": "single",
+          "q": "Which blob type should you use for an application that only appends log lines?",
+          "choices": [
+            "Block blob",
+            "Append blob",
+            "Page blob",
+            "File share"
+          ],
+          "answer": 1,
+          "explain": "Append blob est optimisé pour les écritures en ajout seul."
+        }
+      ]
+    },
+    {
+      "id": "st-04",
+      "title": "Azure Files et Azure File Sync",
+      "minutes": 30,
+      "hook": "Azure Files, c’est le « serveur de fichiers » de l’entreprise (le lecteur Z: que tout le monde connaît) mais hébergé par Microsoft, sans machine à entretenir. Azure File Sync, c’est comme un coffre local à l’agence : le serveur garde en cache les fichiers que tu utilises souvent, et le reste reste au coffre central dans le cloud.",
+      "objectives": [
+        "Créer un partage Azure Files (SMB/NFS), fixer un quota et choisir un tier",
+        "Utiliser snapshots de partage et soft delete",
+        "Monter un partage depuis Windows et Linux et comprendre le piège du port 445",
+        "Décrire Azure File Sync : Storage Sync Service, sync group, endpoints, agent, cloud tiering"
+      ],
+      "sections": [
+        {
+          "h": "Partages Azure Files",
+          "html": "<p><strong>Azure Files</strong> propose des partages de fichiers entièrement managés, accessibles en <strong>SMB</strong> (2.1, 3.x) ou en <strong>NFS 4.1</strong> (partages Premium SSD, Linux ; NFS sur HDD en aperçu), ou par l’API REST. Un partage vit dans un storage account et a un <strong>quota</strong> (taille max) que tu ajustes ; le montant facturé suit l’usage en Standard, la capacité provisionnée en Premium. Un compte peut contenir plusieurs partages.</p><table><thead><tr><th>Tier</th><th>Support</th><th>Pour</th></tr></thead><tbody><tr><td><strong>Transaction optimized</strong></td><td>HDD (Standard)</td><td>Beaucoup de transactions, peu de capacité (défaut)</td></tr><tr><td><strong>Hot</strong></td><td>HDD (Standard)</td><td>Usage général, partages d’équipe</td></tr><tr><td><strong>Cool</strong></td><td>HDD (Standard)</td><td>Archivage en ligne, stockage bon marché</td></tr><tr><td><strong>Premium</strong></td><td>SSD (compte FileStorage)</td><td>Faible latence, bases de données, NFS</td></tr></tbody></table><p>Les tiers Standard s’appliquent <strong>par partage</strong> (pas au compte) ; le tier Premium nécessite un compte Premium file shares.</p>"
+        },
+        {
+          "h": "Protection : snapshots et soft delete",
+          "html": "<p>Un <strong>snapshot de partage</strong> est une copie en lecture seule, incrémentielle, du partage entier à un instant donné (restauration d’un fichier via « Versions précédentes » sous Windows). Le <strong>soft delete</strong> des partages (activé par défaut, 7 jours) permet de récupérer un partage supprimé. Pour des sauvegardes planifiées, <strong>Azure Backup</strong> s’appuie sur les snapshots.</p>"
+        },
+        {
+          "h": "Monter un partage",
+          "html": "<p><strong>Windows</strong> : l’onglet <em>Connect</em> du partage génère un script PowerShell. Il teste d’abord le port 445, puis stocke la clé et monte le lecteur :</p><pre>Test-NetConnection -ComputerName acct.file.core.windows.net -Port 445\nnet use Z: \\\\acct.file.core.windows.net\\share1 /user:localhost\\acct &lt;clé&gt;</pre><p><strong>Linux</strong> (CIFS) :</p><pre>sudo mkdir /mnt/az\nsudo mount -t cifs //acct.file.core.windows.net/share1 /mnt/az -o username=acct,password=&lt;clé&gt;,serverino,vers=3.0</pre><p>Hors de la région du compte, SMB 3 avec chiffrement est requis (secure transfer required) ; SMB 2.1 reste limité aux clients de la même région Azure.</p>"
+        },
+        {
+          "h": "Schéma : le port 445",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Montage SMB depuis Windows et blocage du port 445'><rect class='box2' x='15' y='20' width='200' height='60' rx='6'/><text class='t tc tb' x='115' y='48'>PC maison (FAI)</text><text class='ts tc' x='115' y='68'>Windows 11</text><rect class='box2' x='15' y='115' width='200' height='60' rx='6'/><text class='t tc tb' x='115' y='143'>VM Azure / siège</text><text class='ts tc' x='115' y='163'>port 445 ouvert</text><rect class='box2' x='15' y='210' width='200' height='60' rx='6'/><text class='t tc tb' x='115' y='238'>PC + VPN ou</text><text class='ts tc' x='115' y='258'>ExpressRoute</text><rect class='warn' x='290' y='20' width='80' height='250' rx='6'/><text class='t tc tb' x='330' y='45'>Port</text><text class='t tc tb' x='330' y='65'>445</text><text class='ts tc' x='330' y='85'>SMB</text><rect class='st' x='450' y='20' width='215' height='250' rx='6'/><text class='t tc tb' x='557' y='45'>Storage account</text><text class='ts tc' x='557' y='70'>acct.file.core</text><text class='ts tc' x='557' y='86'>.windows.net</text><rect class='box' x='470' y='110' width='175' height='60' rx='6'/><text class='t tc tb' x='557' y='136'>Partage SMB</text><text class='ts tc' x='557' y='156'>share1</text><line class='arrow' x1='215' y1='50' x2='290' y2='50' marker-end='url(#arr)'/><text class='ts tc' x='255' y='40'>bloqué</text><rect class='ko' x='375' y='30' width='60' height='35' rx='6'/><text class='ts tc' x='405' y='52'>FAI</text><line class='arrow' x1='215' y1='145' x2='290' y2='145' marker-end='url(#arr)'/><line class='arrow' x1='370' y1='145' x2='450' y2='145' marker-end='url(#arr)'/><text class='ts tc' x='255' y='135'>ok</text><line class='arrow' x1='215' y1='240' x2='290' y2='240' marker-end='url(#arr)'/><line class='arrow' x1='370' y1='240' x2='450' y2='160' marker-end='url(#arr)'/><text class='ts tc' x='330' y='225'>tunnel / privé</text></svg>",
+          "caption": "SMB passe par le port TCP 445 : beaucoup de FAI le bloquent chez les particuliers."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « Impossible de monter le partage depuis le PC à la maison, erreur 53/1231 » = <strong>le port 445 est bloqué</strong> (FAI, pare-feu). Solutions : VPN Site-to-Site ou Point-to-Site, ExpressRoute, <strong>private endpoint</strong>, ou Azure File Sync pour avoir les fichiers localement. NFS exige un accès réseau privé (private endpoint ou service endpoint) et ne se monte pas sur Internet. L’identité Entra seule ne contourne pas le blocage du port."
+        },
+        {
+          "h": "Azure File Sync",
+          "html": "<p><strong>Azure File Sync</strong> transforme un serveur Windows en <strong>cache rapide</strong> d’un partage Azure Files. Composants :</p><ul><li><strong>Storage Sync Service</strong> : ressource Azure de plus haut niveau, contient les groupes de synchronisation.</li><li><strong>Sync group</strong> : définit la topologie ; contient <strong>un seul cloud endpoint</strong> (un partage Azure Files) et <strong>un ou plusieurs server endpoints</strong>.</li><li><strong>Agent Azure File Sync</strong> : installé sur Windows Server ; le serveur est <strong>enregistré</strong> (registered server) auprès du Storage Sync Service.</li><li><strong>Server endpoint</strong> : un chemin (volume ou dossier) du serveur synchronisé.</li><li><strong>Cloud tiering</strong> : optionnel, par server endpoint ; les fichiers peu utilisés sont remplacés par des liens (stubs) et rappelés à l’ouverture. Règles : espace libre minimal du volume (<em>volume free space</em>) et/ou politique de date.</li></ul>"
+        },
+        {
+          "h": "Schéma : Azure File Sync",
+          "svg": "<svg viewBox='0 0 680 350' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Azure File Sync : cloud endpoint, server endpoints et agent'><rect class='st' x='15' y='15' width='650' height='150' rx='6'/><text class='t tc tb' x='340' y='38'>Azure</text><rect class='box2' x='40' y='55' width='230' height='95' rx='6'/><text class='t tc tb' x='155' y='78'>Storage Sync Service</text><text class='ts tc' x='155' y='100'>(ressource Azure)</text><text class='ts tc' x='155' y='125'>contient les sync groups</text><rect class='box' x='320' y='55' width='320' height='95' rx='6'/><text class='t tc tb' x='480' y='78'>Sync group</text><rect class='ok' x='335' y='90' width='140' height='48' rx='6'/><text class='ts tc' x='405' y='111'>Cloud endpoint</text><text class='ts tc' x='405' y='128'>= Azure file share</text><rect class='box2' x='490' y='90' width='135' height='48' rx='6'/><text class='ts tc' x='557' y='111'>Server endpoints</text><text class='ts tc' x='557' y='128'>(chemins serveurs)</text><line class='arrow' x1='270' y1='102' x2='320' y2='102' marker-end='url(#arr)'/><rect class='id' x='15' y='205' width='310' height='120' rx='6'/><text class='t tc tb' x='170' y='228'>Serveur Windows siège</text><text class='ts tc' x='170' y='250'>Agent File Sync installé</text><text class='tm tc' x='170' y='270'>D:\\Data (server endpoint)</text><text class='ts tc' x='170' y='295'>Cloud tiering : fichiers froids</text><text class='ts tc' x='170' y='312'>remplacés par des stubs</text><rect class='id' x='355' y='205' width='310' height='120' rx='6'/><text class='t tc tb' x='510' y='228'>Serveur Windows agence</text><text class='ts tc' x='510' y='250'>Agent File Sync installé</text><text class='tm tc' x='510' y='270'>E:\\Partage (server endpoint)</text><text class='ts tc' x='510' y='295'>Même données, cache local</text><line class='arrow' x1='170' y1='205' x2='420' y2='150' marker-end='url(#arr)'/><line class='arrow' x1='510' y1='205' x2='540' y2='150' marker-end='url(#arr)'/><text class='ts tc' x='340' y='190'>Serveurs enregistrés (registered servers)</text></svg>",
+          "caption": "Plusieurs serveurs (un par site) partagent les mêmes données via un unique partage Azure Files."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : le cloud endpoint est un partage <strong>Azure Files</strong>, pas un conteneur Blob. Un sync group a <strong>un</strong> cloud endpoint. L’agent est pour <strong>Windows Server</strong> (pas Linux). Cloud tiering se règle sur le <strong>server endpoint</strong>. Le Storage Sync Service doit être déployé dans la même région que le compte de stockage."
+        },
+        {
+          "callout": "tip",
+          "html": "Cas d’examen classique : « agences avec serveurs de fichiers, accès rapide en local, données centralisées dans Azure, minimiser l’espace disque » = <strong>Azure File Sync + cloud tiering</strong>. « Remplacer un serveur de fichiers sans rien installer » = Azure Files seul."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : Azure Files ≈ <strong>Amazon EFS</strong> (NFS) et <strong>FSx for Windows</strong> (SMB) ; Azure Files fait les deux protocoles. Azure File Sync ≈ <strong>AWS Storage Gateway (File Gateway)</strong> ou FSx File Gateway : cache local, données dans le cloud. EFS n’est pas monté en SMB ; il ne se connecte pas non plus depuis l’extérieur de VPC sans réseau privé."
+        }
+      ],
+      "awsBridge": "EFS = système de fichiers NFS accessible dans un VPC, sans port 445 : Azure Files propose SMB (Windows/Linux) et NFS (Premium), et le SMB passe par Internet sur 445 s’il n’est pas bloqué. Les tiers EFS (Standard / IA) ≈ Transaction optimized, Hot et Cool pour les partages Standard. EFS Backup ≈ snapshots + Azure Backup. File Gateway ≈ File Sync avec cloud tiering.",
+      "keyPoints": [
+        "Azure Files : partages SMB (et NFS 4.1 Premium), quota réglable",
+        "Tiers : Transaction optimized, Hot, Cool (HDD) et Premium (SSD)",
+        "Snapshots de partage : incrémentiels, lecture seule ; soft delete activé par défaut (7 j)",
+        "Montage Windows/Linux via port TCP 445, souvent bloqué par les FAI",
+        "File Sync : Storage Sync Service > sync group > 1 cloud endpoint + N server endpoints",
+        "Agent sur Windows Server, serveur enregistré",
+        "Cloud tiering : stubs locaux, règles d’espace libre et de date"
+      ],
+      "glossary": [
+        {
+          "term": "Azure Files",
+          "def": "Partages de fichiers managés SMB/NFS."
+        },
+        {
+          "term": "Storage Sync Service",
+          "def": "Ressource Azure qui orchestre Azure File Sync."
+        },
+        {
+          "term": "Sync group",
+          "def": "Groupe reliant un cloud endpoint et des server endpoints."
+        },
+        {
+          "term": "Cloud endpoint",
+          "def": "Partage Azure Files d’un sync group."
+        },
+        {
+          "term": "Server endpoint",
+          "def": "Chemin d’un serveur Windows enregistré et synchronisé."
+        },
+        {
+          "term": "Cloud tiering",
+          "def": "Remplacement des fichiers froids du serveur par des stubs, rappel à la demande."
+        },
+        {
+          "term": "Port 445",
+          "def": "Port TCP du protocole SMB, souvent filtré par les FAI."
+        }
+      ],
+      "lab": {
+        "title": "Créer un partage Azure Files et le monter",
+        "goal": "Créer un partage avec quota, monter depuis Windows, prendre un snapshot et restaurer un fichier",
+        "cost": "Quelques centimes (supprime dans l’heure)",
+        "steps": [
+          "Dans le compte, File shares > + File share, nom share1, tier Transaction optimized, quota 5 GiB",
+          "Ouvre le partage > Connect > Windows, copie le script dans PowerShell",
+          "Si Test-NetConnection échoue sur 445, note le blocage FAI (essaie depuis une VM Azure ou Cloud Shell)",
+          "Crée un fichier test, fais un snapshot, supprime le fichier puis restaure via Previous Versions ou le portail",
+          "Supprime le partage, vérifie le soft delete et restaure-le"
+        ],
+        "cli": "STO=<ton-compte>\naz storage share-rm create --storage-account $STO -g rg-sto -n share1 --quota 5 --access-tier TransactionOptimized\naz storage file upload --account-name $STO --share-name share1 --source f.txt\naz storage share snapshot --account-name $STO -n share1 --auth-mode login\naz storage account file-service-properties update -g rg-sto --account-name $STO --enable-delete-retention true --delete-retention-days 7\naz storage share-rm update --storage-account $STO -g rg-sto -n share1 --quota 10",
+        "cleanup": "az group delete -n rg-sto --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_07-Manage_Azure_Storage.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Introduction à Azure Files",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/files/storage-files-introduction"
+        },
+        {
+          "t": "Microsoft Learn — Planification d’Azure File Sync",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/file-sync/file-sync-planning"
+        },
+        {
+          "t": "Microsoft Learn — Résoudre les problèmes de montage SMB (port 445)",
+          "u": "https://learn.microsoft.com/fr-fr/troubleshoot/azure/azure-storage/files/connectivity/files-troubleshoot-smb-connectivity"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Protocoles d’Azure Files ?",
+          "a": "SMB (2.1, 3.x), NFS 4.1 (Premium) et REST."
+        },
+        {
+          "q": "Tiers de partage Standard ?",
+          "a": "Transaction optimized, Hot, Cool."
+        },
+        {
+          "q": "Quel compte pour un partage Premium ?",
+          "a": "Premium file shares (FileStorage), sur SSD."
+        },
+        {
+          "q": "Port utilisé par SMB ?",
+          "a": "TCP 445 (souvent bloqué par les FAI)."
+        },
+        {
+          "q": "Erreur de montage depuis chez soi : cause probable ?",
+          "a": "Le port 445 est bloqué ; utiliser VPN, private endpoint ou ExpressRoute."
+        },
+        {
+          "q": "Qu’est-ce qu’un snapshot de partage ?",
+          "a": "Copie en lecture seule, incrémentielle, du partage à un instant donné."
+        },
+        {
+          "q": "Soft delete d’Azure Files : par défaut ?",
+          "a": "Activé, 7 jours."
+        },
+        {
+          "q": "Composants d’Azure File Sync ?",
+          "a": "Storage Sync Service, sync group, cloud endpoint, server endpoint, agent."
+        },
+        {
+          "q": "Combien de cloud endpoints par sync group ?",
+          "a": "Un seul."
+        },
+        {
+          "q": "Le cloud endpoint est quoi ?",
+          "a": "Un partage Azure Files (pas un conteneur Blob)."
+        },
+        {
+          "q": "À quoi sert le cloud tiering ?",
+          "a": "Libérer de l’espace local : les fichiers froids deviennent des stubs rappelés à l’ouverture."
+        },
+        {
+          "q": "Où installe-t-on l’agent File Sync ?",
+          "a": "Sur Windows Server, qu’on enregistre au Storage Sync Service."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "st-04-q1",
+          "type": "single",
+          "q": "A user cannot mount an Azure file share from a home PC; the error says the network path was not found. Other users in the office can mount it. What is the most likely cause?",
+          "choices": [
+            "Le quota est atteint",
+            "Le port TCP 445 est bloqué par le FAI",
+            "Le tier est Cool",
+            "Le versioning est désactivé"
+          ],
+          "answer": 1,
+          "explain": "Les FAI bloquent souvent SMB (445). Le quota ou le tier n’empêchent pas le montage ; le versioning n’existe pas pour les partages."
+        },
+        {
+          "id": "st-04-q2",
+          "type": "single",
+          "q": "Branch offices use Windows file servers. You must keep files accessible locally, centralize data in Azure, and reduce local disk use, with minimal administrative effort. What should you use?",
+          "choices": [
+            "Azure Backup",
+            "Azure File Sync avec cloud tiering",
+            "AzCopy planifié",
+            "Un partage Azure Files NFS"
+          ],
+          "answer": 1,
+          "explain": "File Sync + cloud tiering garde un cache local et centralise dans Azure. AzCopy et Backup ne fournissent pas l’accès en cache."
+        },
+        {
+          "id": "st-04-q3",
+          "type": "single",
+          "q": "Which Azure resource do you deploy first when implementing Azure File Sync?",
+          "choices": [
+            "Un sync group",
+            "Le Storage Sync Service",
+            "Un server endpoint",
+            "Un conteneur Blob"
+          ],
+          "answer": 1,
+          "explain": "Le Storage Sync Service est la ressource racine ; ensuite on crée un sync group, on enregistre le serveur, on ajoute les endpoints."
+        },
+        {
+          "id": "st-04-q4",
+          "type": "multi",
+          "q": "Which two items are part of a sync group? (Choisis 2 réponses)",
+          "choices": [
+            "Un cloud endpoint",
+            "Un ou plusieurs server endpoints",
+            "Un conteneur Blob",
+            "Un VNet"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Un sync group contient un cloud endpoint (partage Azure Files) et des server endpoints."
+        },
+        {
+          "id": "st-04-q5",
+          "type": "single",
+          "q": "You need to protect an Azure file share against accidental deletion of files with point-in-time copies at the lowest cost. What should you use?",
+          "choices": [
+            "Share snapshots",
+            "Object replication",
+            "Archive tier",
+            "Change feed"
+          ],
+          "answer": 0,
+          "explain": "Les snapshots de partage sont incrémentiels et peu coûteux. Object replication et change feed sont des fonctions Blob, Archive n’existe pas pour les partages."
+        },
+        {
+          "id": "st-04-q6",
+          "type": "yesno",
+          "q": "You plan to deploy Azure File Sync. For each statement, choose Yes or No.",
+          "statements": [
+            "L’agent peut être installé sur un serveur Linux.",
+            "Un sync group peut avoir plusieurs server endpoints.",
+            "Le cloud tiering se configure sur le server endpoint."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "L’agent est pour Windows Server. Plusieurs server endpoints sont autorisés. Le cloud tiering est un réglage du server endpoint."
+        },
+        {
+          "id": "st-04-q7",
+          "type": "single",
+          "q": "You must provide an SSD-based file share with NFS access for Linux VMs. What should you create?",
+          "choices": [
+            "Un compte Standard GPv2 avec le tier Hot",
+            "Un compte Premium file shares",
+            "Un conteneur Blob",
+            "Un compte Premium block blobs"
+          ],
+          "answer": 1,
+          "explain": "NFS 4.1 est proposé sur les partages Premium (SSD). Le tier Hot est HDD, les conteneurs ne sont pas des partages."
+        },
+        {
+          "id": "st-04-q8",
+          "type": "single",
+          "q": "A file share was deleted by mistake two days ago. Soft delete is enabled with default settings. What should you do?",
+          "choices": [
+            "Restaurer le partage supprimé depuis le portail",
+            "Recréer le partage et ré-uploader",
+            "Restaurer depuis le change feed",
+            "Ouvrir un ticket de support"
+          ],
+          "answer": 0,
+          "explain": "Le soft delete des partages (7 jours par défaut) permet de restaurer le partage."
+        },
+        {
+          "id": "st-04-q9",
+          "type": "order",
+          "q": "Dans quel ordre mets-tu en place Azure File Sync ?",
+          "items": [
+            "Créer le Storage Sync Service",
+            "Installer l’agent et enregistrer le serveur Windows",
+            "Créer le sync group avec le cloud endpoint (partage Azure Files)",
+            "Ajouter le server endpoint (avec cloud tiering optionnel)"
+          ],
+          "explain": "Service d’abord, serveur enregistré, puis sync group et cloud endpoint, enfin server endpoint."
+        }
+      ]
+    },
+    {
+      "id": "st-05",
+      "title": "Outils : AzCopy, Storage Explorer et migrations",
+      "minutes": 30,
+      "hook": "Déménager ta cave : pour quelques cartons tu prends la camionnette (AzCopy), pour t’y retrouver avec les mains libres tu prends un chariot avec poignée (Storage Explorer), mais pour toute la maison, avec un petit pont et dix tonnes de meubles, tu appelles une société de déménagement avec un camion (Data Box).",
+      "objectives": [
+        "Utiliser AzCopy (copy, sync, authentification SAS ou Entra ID)",
+        "Savoir ce que fait Azure Storage Explorer",
+        "Distinguer Import/Export et Data Box pour migrer de gros volumes",
+        "Configurer un compte de stockage en CLI et PowerShell",
+        "Associer chaque besoin au bon service ou à la bonne option"
+      ],
+      "sections": [
+        {
+          "h": "AzCopy",
+          "html": "<p><strong>AzCopy</strong> est un exécutable en ligne de commande (Windows, Linux, macOS, aussi dans Cloud Shell) pour copier des données vers, depuis ou entre comptes de stockage, en parallèle et avec reprise après interruption. Il gère <strong>Blob, Azure Files, Data Lake Gen2</strong>, et peut lire depuis <strong>Amazon S3</strong>.</p><p><strong>Authentification</strong> : soit <code>azcopy login</code> (Entra ID, avec un rôle Data comme <em>Storage Blob Data Contributor</em>), soit un <strong>jeton SAS</strong> ajouté à l’URL. Entre deux comptes, la copie est faite côté serveur, sans passer par ton poste.</p><pre>azcopy login\nazcopy copy 'C:\\data\\*' 'https://acct.blob.core.windows.net/docs' --recursive\nazcopy copy 'https://acct.blob.core.windows.net/docs?&lt;SAS&gt;' 'C:\\backup' --recursive\nazcopy sync 'C:\\data' 'https://acct.blob.core.windows.net/docs' --delete-destination=true\nazcopy copy 'https://s3.amazonaws.com/bucket' 'https://acct.blob.core.windows.net/s3copy' --recursive</pre><p><code>azcopy copy</code> copie ; <code>azcopy sync</code> rend la destination identique à la source (<strong>un seul sens</strong>, selon la date de modification ; <code>--delete-destination</code> supprime ce qui n’est plus dans la source). On crée un conteneur avec <code>azcopy make</code>.</p>"
+        },
+        {
+          "h": "Schéma : AzCopy",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='AzCopy : sources, authentification et destinations'><rect class='box2' x='15' y='20' width='170' height='50' rx='6'/><text class='t tc' x='100' y='50'>Disque local</text><rect class='box2' x='15' y='90' width='170' height='50' rx='6'/><text class='t tc' x='100' y='120'>Amazon S3</text><rect class='st' x='15' y='160' width='170' height='50' rx='6'/><text class='t tc' x='100' y='190'>Autre compte Azure</text><rect class='cp' x='255' y='20' width='170' height='190' rx='6'/><text class='t tc tb' x='340' y='50'>AzCopy</text><text class='tm tc' x='340' y='75'>azcopy copy</text><text class='tm tc' x='340' y='100'>azcopy sync</text><text class='tm tc' x='340' y='125'>azcopy remove</text><text class='ts tc' x='340' y='155'>Ligne de commande</text><text class='ts tc' x='340' y='175'>parallèle, reprise</text><rect class='st' x='495' y='20' width='170' height='190' rx='6'/><text class='t tc tb' x='580' y='50'>Destination</text><text class='t tc' x='580' y='85'>Conteneur Blob</text><text class='t tc' x='580' y='115'>Partage Azure Files</text><text class='t tc' x='580' y='145'>Data Lake Gen2</text><line class='arrow' x1='185' y1='45' x2='255' y2='45' marker-end='url(#arr)'/><line class='arrow' x1='185' y1='115' x2='255' y2='115' marker-end='url(#arr)'/><line class='arrow' x1='185' y1='185' x2='255' y2='185' marker-end='url(#arr)'/><line class='arrow' x1='425' y1='115' x2='495' y2='115' marker-end='url(#arr)'/><rect class='box2' x='15' y='235' width='650' height='50' rx='6'/><text class='t tc' x='340' y='257'>Auth : azcopy login (Entra ID + rôle Data) ou jeton SAS collé à l URL</text><text class='ts tc' x='340' y='277'>sync = un seul sens (source vers destination), copy = copie unique</text></svg>",
+          "caption": "Un seul outil, plusieurs sources, deux modes d’authentification."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : <code>azcopy sync</code> est <strong>unidirectionnel</strong> (jamais bidirectionnel). Pour une synchro bidirectionnelle continue de serveurs de fichiers, c’est Azure File Sync. AzCopy ne peut pas utiliser la clé d’accès directement dans la commande ; on emploie SAS ou <code>azcopy login</code>. Avec login Entra, le rôle de gestion Contributor ne suffit pas : il faut un rôle Data."
+        },
+        {
+          "h": "Azure Storage Explorer",
+          "html": "<p><strong>Storage Explorer</strong> est une application graphique gratuite (Windows, macOS, Linux) pour parcourir et gérer blobs, fichiers, queues, tables et Data Lake Gen2 (charger/télécharger, créer des conteneurs, générer des SAS, définir des ACL). Elle se connecte avec ton compte Entra, une clé, une SAS ou une chaîne de connexion, et peut s’appuyer sur AzCopy pour les transferts. La version web équivalente se trouve dans le portail (<em>Storage browser</em>).</p>"
+        },
+        {
+          "h": "Migrer de gros volumes : Import/Export et Data Box",
+          "html": "<table><thead><tr><th>Service</th><th>Principe</th><th>Quand</th></tr></thead><tbody><tr><td><strong>Import/Export</strong></td><td>Tu envoies tes propres disques chiffrés (BitLocker) au datacenter Azure</td><td>Grosses données, tu fournis le matériel</td></tr><tr><td><strong>Data Box</strong> (Disk, Box, Heavy)</td><td>Microsoft t’envoie un appareil durci ; tu le remplis et le renvoies</td><td>De quelques To (Disk) à dizaines/centaines de To, réseau trop lent</td></tr></tbody></table><p>Règle d’examen : si la copie par le réseau prendrait des semaines ou saturerait la liaison, passer au transport physique. Le détail (exigences de commande, tailles, disponibilité des services) change : à vérifier sur Microsoft Learn.</p>"
+        },
+        {
+          "h": "Configurer le stockage en CLI et PowerShell",
+          "html": "<table><thead><tr><th>Action</th><th>Azure CLI</th><th>PowerShell</th></tr></thead><tbody><tr><td>Créer le compte</td><td><code>az storage account create</code></td><td><code>New-AzStorageAccount</code></td></tr><tr><td>Conteneur</td><td><code>az storage container create</code></td><td><code>New-AzStorageContainer</code></td></tr><tr><td>Charger un blob</td><td><code>az storage blob upload</code></td><td><code>Set-AzStorageBlobContent</code></td></tr><tr><td>Changer de niveau</td><td><code>az storage blob set-tier</code></td><td><code>$blob.BlobClient.SetAccessTier()</code></td></tr><tr><td>Partage de fichiers</td><td><code>az storage share-rm create</code></td><td><code>New-AzRmStorageShare</code></td></tr><tr><td>Règle lifecycle</td><td><code>az storage account management-policy create</code></td><td><code>Set-AzStorageAccountManagementPolicy</code></td></tr><tr><td>Failover</td><td><code>az storage account failover</code></td><td><code>Invoke-AzStorageAccountFailover</code></td></tr></tbody></table><p>Ajoute <code>--auth-mode login</code> pour utiliser Entra ID plutôt que la clé.</p>"
+        },
+        {
+          "h": "Schéma : quel outil pour quel volume ?",
+          "svg": "<svg viewBox='0 0 680 320' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Choisir un outil selon le volume et le besoin'><rect class='box2' x='240' y='10' width='200' height='45' rx='6'/><text class='t tc tb' x='340' y='38'>Quel besoin ?</text><rect class='ok' x='15' y='95' width='200' height='95' rx='6'/><text class='t tc tb' x='115' y='118'>Go à quelques To</text><text class='ts tc' x='115' y='142'>bon débit réseau</text><text class='ts tc' x='115' y='166'>AzCopy / Storage Explorer</text><rect class='warn' x='240' y='95' width='200' height='95' rx='6'/><text class='t tc tb' x='340' y='118'>Dizaines de To</text><text class='ts tc' x='340' y='142'>lien lent ou saturé</text><text class='ts tc' x='340' y='166'>Data Box (transport physique)</text><rect class='id' x='465' y='95' width='200' height='95' rx='6'/><text class='t tc tb' x='565' y='118'>Sync continue</text><text class='ts tc' x='565' y='142'>serveurs de fichiers</text><text class='ts tc' x='565' y='166'>Azure File Sync</text><line class='arrow' x1='300' y1='55' x2='115' y2='95' marker-end='url(#arr)'/><line class='arrow' x1='340' y1='55' x2='340' y2='95' marker-end='url(#arr)'/><line class='arrow' x1='380' y1='55' x2='565' y2='95' marker-end='url(#arr)'/><rect class='box2' x='15' y='215' width='650' height='90' rx='6'/><text class='t tc' x='340' y='240'>Import/Export : tu envoies tes propres disques durs à Microsoft</text><text class='t tc' x='340' y='265'>Data Box : Microsoft t envoie un appareil durci (Disk, Box, Heavy)</text><text class='ts tc' x='340' y='290'>Dans les deux cas les données sont chargées dans ton compte Azure</text></svg>",
+          "caption": "Le critère clé est le volume face à la bande passante."
+        },
+        {
+          "h": "Résumé de révision du domaine Stockage",
+          "html": "<table><thead><tr><th>Besoin</th><th>Service ou option</th></tr></thead><tbody><tr><td>Survivre à la panne d’une zone, même région</td><td>ZRS</td></tr><tr><td>Survivre à une panne régionale, moindre coût</td><td>GRS</td></tr><tr><td>Lire en secondaire en cas de panne</td><td>RA-GRS / RA-GZRS</td></tr><tr><td>Zone + région</td><td>GZRS</td></tr><tr><td>Accès temporaire sans clé, la plus sûre</td><td>User delegation SAS</td></tr><tr><td>Révoquer une SAS</td><td>Stored access policy (service SAS)</td></tr><tr><td>Accès sans secret pour une appli Azure</td><td>Managed identity + rôle Data</td></tr><tr><td>Limiter par IP / réseau</td><td>Pare-feu + service endpoint</td></tr><tr><td>Aucune IP publique</td><td>Private endpoint</td></tr><tr><td>Clé de chiffrement maîtrisée</td><td>CMK dans Key Vault</td></tr><tr><td>Archiver automatiquement</td><td>Lifecycle management</td></tr><tr><td>Récupérer blob ou conteneur supprimé</td><td>Soft delete</td></tr><tr><td>Copier des blobs entre comptes (régions)</td><td>Object replication (versioning + change feed)</td></tr><tr><td>Immuabilité réglementaire</td><td>Time-based retention verrouillée / legal hold</td></tr><tr><td>Partage SMB managé</td><td>Azure Files</td></tr><tr><td>Cache local de serveurs de fichiers</td><td>Azure File Sync + cloud tiering</td></tr><tr><td>Copier des fichiers par script</td><td>AzCopy</td></tr><tr><td>Dizaines de To, réseau lent</td><td>Data Box</td></tr></tbody></table>"
+        },
+        {
+          "callout": "tip",
+          "html": "Pour chaque question « Which solution should you recommend ? », cherche les mots-clés : <em>least cost</em> (tier froid, LRS), <em>least administrative effort</em> (automatisation, lifecycle, managed identity), <em>without exposing keys</em> (user delegation SAS), <em>no public IP</em> (private endpoint)."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : AzCopy ≈ <code>aws s3 cp / sync</code> (ici aussi <code>sync</code> est à sens unique) ; Storage Explorer ≈ la console S3 ou Cyberduck ; Data Box ≈ <strong>AWS Snowball / Snowcone</strong> ; Import/Export ≈ l’ancien AWS Import/Export disk. <code>az storage</code> et <code>aws s3api</code> se ressemblent."
+        }
+      ],
+      "awsBridge": "aws s3 cp/sync ↔ azcopy copy/sync ; AWS DataSync (transfert managé) a un équivalent partiel avec Azure Storage Mover ; Snowball ↔ Data Box ; presigned URL ↔ SAS. AzCopy sait aussi lire directement dans S3, pratique pour migrer un bucket vers un conteneur Blob.",
+      "keyPoints": [
+        "AzCopy : copy (copie), sync (un sens), remove ; auth par SAS ou azcopy login",
+        "Un rôle Data est nécessaire pour azcopy login",
+        "Storage Explorer : outil graphique gratuit pour Blob, Files, Queue, Table, ADLS",
+        "Import/Export : tes disques ; Data Box : appareil fourni par Microsoft",
+        "Volume important + lien lent = transport physique",
+        "CLI et PowerShell : az storage … / New-AzStorageAccount …",
+        "Le tableau de révision associe chaque besoin à un service pour l’examen"
+      ],
+      "glossary": [
+        {
+          "term": "AzCopy",
+          "def": "Outil en ligne de commande pour copier des données de/vers Azure Storage."
+        },
+        {
+          "term": "Storage Explorer",
+          "def": "Application graphique de gestion du stockage Azure."
+        },
+        {
+          "term": "Data Box",
+          "def": "Appareil physique fourni par Microsoft pour transférer de gros volumes de données."
+        },
+        {
+          "term": "Import/Export",
+          "def": "Service d’import ou d’export de données par disques envoyés au datacenter."
+        },
+        {
+          "term": "Storage browser",
+          "def": "Version web de l’explorateur, dans le portail Azure."
+        }
+      ],
+      "lab": {
+        "title": "Transférer des fichiers avec AzCopy et Storage Explorer",
+        "goal": "Copier un dossier dans un conteneur avec AzCopy (SAS puis Entra ID), puis synchroniser",
+        "cost": "Quelques centimes",
+        "steps": [
+          "Crée un conteneur transfer (ou réutilise un compte existant)",
+          "Génère une SAS de conteneur (lecture, écriture, liste) valable 1 heure et copie l’URL",
+          "Lance azcopy copy avec la SAS pour charger un dossier",
+          "Fais azcopy login, attribue-toi Storage Blob Data Contributor et recommence sans SAS",
+          "Modifie un fichier local et lance azcopy sync ; vérifie dans Storage Explorer",
+          "Exerce-toi : change le niveau d’un blob via Storage Explorer ou az storage blob set-tier"
+        ],
+        "cli": "STO=<ton-compte>\naz storage container create --account-name $STO -n transfer --auth-mode login\nEND=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%MZ)\nSAS=$(az storage container generate-sas --account-name $STO -n transfer --permissions acwl --expiry $END --as-user --auth-mode login -o tsv)\nazcopy copy './data' \"https://$STO.blob.core.windows.net/transfer?$SAS\" --recursive\nazcopy login\nazcopy sync './data' \"https://$STO.blob.core.windows.net/transfer\" --delete-destination=true\naz storage blob list --account-name $STO -c transfer --auth-mode login -o table",
+        "cleanup": "az group delete -n rg-sto --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_07-Manage_Azure_Storage.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Prise en main d’AzCopy",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-use-azcopy-v10"
+        },
+        {
+          "t": "Microsoft Learn — Azure Storage Explorer",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer"
+        },
+        {
+          "t": "Microsoft Learn — Choisir une solution de transfert de données",
+          "u": "https://learn.microsoft.com/fr-fr/azure/storage/common/storage-choose-data-transfer-solution"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Quelles commandes AzCopy principales ?",
+          "a": "copy, sync, remove, list, make, login."
+        },
+        {
+          "q": "Comment AzCopy s’authentifie-t-il ?",
+          "a": "Par SAS dans l’URL ou azcopy login (Entra ID avec un rôle Data)."
+        },
+        {
+          "q": "azcopy sync est-il bidirectionnel ?",
+          "a": "Non, un seul sens, de la source vers la destination."
+        },
+        {
+          "q": "Que fait --delete-destination=true ?",
+          "a": "Supprime de la destination les fichiers absents de la source."
+        },
+        {
+          "q": "AzCopy peut-il lire depuis S3 ?",
+          "a": "Oui, il copie un bucket S3 vers Blob."
+        },
+        {
+          "q": "Qu’est-ce que Storage Explorer ?",
+          "a": "Application graphique gratuite pour gérer Blob, Files, Queue, Table et ADLS."
+        },
+        {
+          "q": "Import/Export vs Data Box ?",
+          "a": "Import/Export : tes disques envoyés à Azure. Data Box : appareil fourni par Microsoft."
+        },
+        {
+          "q": "Quand choisir Data Box ?",
+          "a": "Gros volumes (dizaines de To) avec un réseau lent ou saturé."
+        },
+        {
+          "q": "Commande CLI pour créer un compte ?",
+          "a": "az storage account create."
+        },
+        {
+          "q": "Commande PowerShell pour créer un compte ?",
+          "a": "New-AzStorageAccount."
+        },
+        {
+          "q": "Commande pour définir une règle de lifecycle ?",
+          "a": "az storage account management-policy create --policy @policy.json."
+        },
+        {
+          "q": "Équivalent AWS de Data Box ?",
+          "a": "AWS Snowball / Snowcone."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "st-05-q1",
+          "type": "single",
+          "q": "You need to copy 500 GB of files from an on-premises server to a blob container once, with a fast network and the least administrative effort. What should you use?",
+          "choices": [
+            "Data Box",
+            "AzCopy",
+            "Import/Export",
+            "Azure File Sync"
+          ],
+          "answer": 1,
+          "explain": "AzCopy suffit pour 500 Go avec un bon réseau. Data Box et Import/Export sont pour des volumes bien supérieurs ou des liens lents. File Sync est une synchro continue de serveurs de fichiers."
+        },
+        {
+          "id": "st-05-q2",
+          "type": "single",
+          "q": "You must move 80 TB to Azure over a 100 Mbps link. What should you use?",
+          "choices": [
+            "AzCopy",
+            "Azure Data Box",
+            "Storage Explorer",
+            "Storage Sync Service"
+          ],
+          "answer": 1,
+          "explain": "80 To sur 100 Mbps durerait plusieurs mois. Data Box permet un transfert physique."
+        },
+        {
+          "id": "st-05-q3",
+          "type": "single",
+          "q": "You run AzCopy with a SAS token and receive an authorization error, although the signed-in user has the Contributor role. You decide to use azcopy login instead. What do you need?",
+          "choices": [
+            "Le rôle Owner",
+            "Un rôle Data comme Storage Blob Data Contributor",
+            "La clé d’accès key1",
+            "Le niveau Archive"
+          ],
+          "answer": 1,
+          "explain": "azcopy login exige un rôle Data. Contributor est un rôle de gestion."
+        },
+        {
+          "id": "st-05-q4",
+          "type": "single",
+          "q": "Which AzCopy command keeps a destination container identical to a local folder, deleting extra blobs?",
+          "choices": [
+            "azcopy copy --recursive",
+            "azcopy sync --delete-destination=true",
+            "azcopy remove",
+            "azcopy make"
+          ],
+          "answer": 1,
+          "explain": "azcopy sync avec --delete-destination aligne la destination sur la source. copy ne supprime pas, remove supprime tout, make crée un conteneur."
+        },
+        {
+          "id": "st-05-q5",
+          "type": "multi",
+          "q": "Which two tools can you use to upload files to a blob container? (Choisis 2 réponses)",
+          "choices": [
+            "Azure Storage Explorer",
+            "AzCopy",
+            "Azure Backup vault",
+            "Azure Policy"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Storage Explorer et AzCopy transfèrent des fichiers. Backup vault et Policy n’ont pas cette fonction."
+        },
+        {
+          "id": "st-05-q6",
+          "type": "yesno",
+          "q": "You plan to use AzCopy. For each statement, choose Yes or No.",
+          "statements": [
+            "AzCopy peut copier des données depuis Amazon S3.",
+            "azcopy sync synchronise dans les deux sens.",
+            "azcopy login utilise Microsoft Entra ID."
+          ],
+          "answer": [
+            true,
+            false,
+            true
+          ],
+          "explain": "S3 est supporté en source. sync est unidirectionnel. login emploie Entra ID."
+        },
+        {
+          "id": "st-05-q7",
+          "type": "single",
+          "q": "You must send your own encrypted hard drives to an Azure datacenter to import data into Blob Storage. Which service?",
+          "choices": [
+            "Azure Import/Export",
+            "AzCopy",
+            "Azure Data Box",
+            "Storage Explorer"
+          ],
+          "answer": 0,
+          "explain": "Import/Export = tes propres disques. Data Box = appareil de Microsoft."
+        },
+        {
+          "id": "st-05-q8",
+          "type": "single",
+          "q": "Which command creates a lifecycle policy from a JSON file?",
+          "choices": [
+            "az storage account management-policy create --policy @policy.json",
+            "az storage blob set-tier",
+            "az storage container policy create",
+            "azcopy sync"
+          ],
+          "answer": 0,
+          "explain": "management-policy crée la policy de cycle de vie du compte. container policy est une stored access policy."
+        },
+        {
+          "id": "st-05-q9",
+          "type": "single",
+          "q": "Your company needs to give an Azure web app access to blobs without any secret to store, with minimal administrative effort. What should you use?",
+          "choices": [
+            "Clé d’accès dans la configuration",
+            "Managed identity avec Storage Blob Data Reader",
+            "Account SAS d’un an",
+            "Accès anonyme au conteneur"
+          ],
+          "answer": 1,
+          "explain": "Managed identity + rôle Data évite tout secret. La clé et la SAS longue sont des secrets, l’accès anonyme est public."
+        }
+      ]
+    }
+  ]
+}

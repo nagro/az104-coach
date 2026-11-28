@@ -1,0 +1,1920 @@
+{
+  "module": "idg",
+  "title": "Identités et gouvernance",
+  "domain": "identity",
+  "lessons": [
+    {
+      "id": "id-01",
+      "title": "Utilisateurs et groupes Microsoft Entra",
+      "minutes": 30,
+      "hook": "Imagine l’annuaire d’une grande entreprise : chaque employé a un badge (utilisateur), des services regroupent les badges (groupes), et des visiteurs reçoivent un badge « invité » limité. Microsoft Entra ID, c’est cet annuaire dans le cloud. Si tu viens d’AWS : il n’existe pas d’équivalent direct, IAM ne gère que les accès AWS alors qu’Entra gère les identités de toute l’entreprise (Microsoft 365, Azure, applications SaaS).",
+      "objectives": [
+        "Distinguer utilisateur membre, invité B2B, compte cloud et compte synchronisé",
+        "Créer des utilisateurs à l’unité et en masse (CSV) et en lire les propriétés",
+        "Choisir entre groupe Security et Microsoft 365, appartenance assignée ou dynamique",
+        "Inviter un utilisateur externe et régler la collaboration externe",
+        "Supprimer/restaurer un compte (30 jours) et attribuer des licences par groupe"
+      ],
+      "sections": [
+        {
+          "h": "Les types de comptes",
+          "html": "<p>Dans un tenant Entra, un utilisateur a deux attributs qui comptent à l’examen :</p><ul><li><strong>User type</strong> : <code>Member</code> (employé, compte du tenant) ou <code>Guest</code> (invité externe, B2B collaboration).</li><li><strong>Source</strong> : <code>Cloud</code> (créé dans Entra) ou <code>Windows Server AD</code> (synchronisé depuis l’AD DS on-premises via Microsoft Entra Connect).</li></ul><p>Un invité B2B garde son identité chez son propre fournisseur (autre tenant Entra, compte Microsoft, Gmail, one-time passcode par e-mail). Il apparaît dans <em>ton</em> annuaire comme objet <code>Guest</code>, avec le nom <span class='mono'>marie_partner.com#EXT#@contoso.onmicrosoft.com</span>.</p>"
+        },
+        {
+          "h": "Schéma : membres, invités et synchronisation",
+          "svg": "<svg viewBox='0 0 680 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Tenant Entra avec membres cloud, membres synchronisés et invités'><rect class='box2 id' x='230' y='20' width='430' height='260' rx='10'/><text class='tb' x='250' y='46'>Tenant contoso.onmicrosoft.com</text><rect class='box' x='250' y='62' width='190' height='54' rx='6'/><text class='t' x='262' y='84'>Member (cloud)</text><text class='ts' x='262' y='104'>créé dans Entra</text><rect class='box' x='450' y='62' width='190' height='54' rx='6'/><text class='t' x='462' y='84'>Member (synchronisé)</text><text class='ts' x='462' y='104'>source : Windows Server AD</text><rect class='box' x='250' y='140' width='390' height='54' rx='6'/><text class='t' x='262' y='162'>Guest (B2B collaboration)</text><text class='ts' x='262' y='182'>identité gérée par un autre tenant / Gmail / OTP</text><text class='ts' x='250' y='226'>Les propriétés d’un compte synchronisé se modifient</text><text class='ts' x='250' y='242'>dans l’AD DS on-premises, pas dans Entra.</text><rect class='box' x='20' y='62' width='170' height='54' rx='6'/><text class='t tc' x='105' y='86'>AD DS</text><text class='ts tc' x='105' y='104'>on-premises</text><path class='arrow' d='M190 89 L450 89' marker-end='url(#arr)'/><text class='ts' x='250' y='128'>Entra Connect</text><rect class='box' x='20' y='140' width='170' height='54' rx='6'/><text class='t tc' x='105' y='164'>Partenaire</text><text class='ts tc' x='105' y='182'>autre tenant / Gmail</text><path class='arrow' d='M190 167 L250 167' marker-end='url(#arr)'/><text class='ts' x='20' y='222'>invitation par e-mail</text></svg>",
+          "caption": "Trois origines possibles pour un objet utilisateur dans ton tenant."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : tu ne peux <strong>pas</strong> modifier dans le portail Entra la plupart des attributs d’un utilisateur synchronisé (nom, département…) : la source de vérité est l’AD DS. Le mot de passe d’un compte synchronisé se réinitialise via SSPR avec write-back (voir leçon suivante)."
+        },
+        {
+          "h": "Créer des utilisateurs : à l’unité et en masse",
+          "html": "<p><strong>À l’unité</strong> : Entra admin center → Users → New user → <em>Create new user</em> (nom d’utilisateur UPN, nom d’affichage, mot de passe initial, groupes, rôles, usage location, propriétés comme Job title, Department, Manager). <strong>Invite external user</strong> envoie une invitation à une adresse e-mail externe.</p><p><strong>En masse</strong> : Users → Bulk operations → <em>Bulk create</em> : tu télécharges un modèle CSV, tu le remplis (Name, User principal name, Initial password, Block sign in = Yes/No), tu le téléverses. Il existe aussi <em>Bulk invite</em> (invités), <em>Bulk delete</em> et <em>Download users</em>. Chaque opération produit un statut consultable dans <em>Bulk operation results</em>.</p><pre>az ad user create --display-name 'Alice Dupont' --user-principal-name alice@contoso.com --password 'P@ssw0rd-Initial1!'\nNew-MgUser -DisplayName 'Alice Dupont' -UserPrincipalName alice@contoso.com -MailNickname alice -AccountEnabled -PasswordProfile @{Password='P@ssw0rd-Initial1!'}</pre>"
+        },
+        {
+          "callout": "tip",
+          "html": "Le <strong>UPN</strong> (User Principal Name) a la forme <code>alice@domaine</code> ; le domaine doit être un domaine vérifié du tenant (ou le <code>.onmicrosoft.com</code> par défaut). C’est l’identifiant de connexion."
+        },
+        {
+          "h": "Groupes : Security vs Microsoft 365",
+          "html": "<table><thead><tr><th></th><th>Security</th><th>Microsoft 365</th></tr></thead><tbody><tr><td>Usage</td><td>Donner des accès (RBAC, Policy, applications)</td><td>Collaboration : boîte mail partagée, Teams, SharePoint</td></tr><tr><td>Membres possibles</td><td>Utilisateurs, appareils, autres groupes, service principals</td><td>Utilisateurs (et invités) uniquement</td></tr><tr><td>Imbrication</td><td>Oui</td><td>Non (ne peut pas être membre d’un autre groupe)</td></tr></tbody></table><p>Appartenance (<em>Membership type</em>) :</p><ul><li><strong>Assigned</strong> : tu ajoutes les membres à la main.</li><li><strong>Dynamic User</strong> / <strong>Dynamic Device</strong> : une règle calcule l’appartenance, par ex. <code>(user.department -eq \"Finance\") and (user.accountEnabled -eq true)</code>. Il faut une licence <strong>Entra ID P1</strong> pour les utilisateurs membres du groupe dynamique.</li></ul><p>Un groupe dynamique ne permet <strong>pas</strong> d’ajouter des membres manuellement. Un <strong>propriétaire</strong> (owner) peut gérer les membres et les paramètres du groupe sans être administrateur de l’annuaire.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « membres ajoutés automatiquement selon un attribut » = <strong>Dynamic</strong>, et cela exige <strong>P1</strong>. Autre point : pour qu’un groupe puisse recevoir un rôle <em>Entra</em>, il faut activer <em>Microsoft Entra roles can be assigned to the group</em> à la création (non modifiable ensuite) ; un groupe ainsi créé ne peut pas être dynamique."
+        },
+        {
+          "h": "Schéma : règle dynamique en action",
+          "svg": "<svg viewBox='0 0 680 230' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Une règle dynamique ajoute et retire les membres automatiquement'><rect class='box' x='20' y='20' width='180' height='70' rx='8'/><text class='tb' x='32' y='44'>Utilisateur</text><text class='ts' x='32' y='64'>department = Finance</text><text class='ts' x='32' y='80'>accountEnabled = true</text><rect class='box2 id' x='260' y='20' width='180' height='70' rx='8'/><text class='tb' x='272' y='44'>Règle dynamique</text><text class='ts' x='272' y='64'>user.department -eq</text><text class='ts' x='272' y='80'>Finance</text><rect class='box2 ok' x='500' y='20' width='160' height='70' rx='8'/><text class='tb' x='512' y='44'>Groupe Finance</text><text class='ts' x='512' y='64'>membre ajouté auto</text><path class='arrow' d='M200 55 L260 55' marker-end='url(#arr)'/><path class='arrow' d='M440 55 L500 55' marker-end='url(#arr)'/><rect class='box' x='20' y='130' width='180' height='70' rx='8'/><text class='tb' x='32' y='154'>Utilisateur muté</text><text class='ts' x='32' y='174'>department = RH</text><rect class='box2 ko' x='500' y='130' width='160' height='70' rx='8'/><text class='tb' x='512' y='154'>Groupe Finance</text><text class='ts' x='512' y='174'>membre retiré auto</text><path class='arrow' d='M200 165 L260 165' marker-end='url(#arr)'/><path class='dash' d='M350 90 L350 165'/><path class='arrow' d='M350 165 L500 165' marker-end='url(#arr)'/></svg>",
+          "caption": "L’attribut change, l’appartenance suit : plus de maintenance manuelle (licence P1)."
+        },
+        {
+          "h": "Inviter des utilisateurs externes (B2B)",
+          "html": "<p>Users → New user → <em>Invite external user</em> : saisis l’e-mail, un message ; l’invité reçoit un lien et doit <strong>accepter l’invitation</strong> (redeem). Tant qu’il n’a pas accepté, son statut est <em>Pending acceptance</em>.</p><p>Les <strong>External collaboration settings</strong> (Entra ID → External Identities) règlent qui peut inviter : tout le monde y compris les invités, les membres + admins ayant le rôle <em>Guest Inviter</em>, ou seulement les admins ; et les restrictions de domaine (allow/deny list). Par défaut les invités ont des permissions limitées dans l’annuaire (Guest user access restrictions).</p><pre>az rest --method post --url https://graph.microsoft.com/v1.0/invitations --body '{\"invitedUserEmailAddress\":\"marie@partner.com\",\"inviteRedirectUrl\":\"https://myapps.microsoft.com\"}'\nNew-MgInvitation -InvitedUserEmailAddress marie@partner.com -InviteRedirectUrl https://myapps.microsoft.com</pre>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : un invité B2B ressemble à un accès <em>cross-account</em> (rôle assumé depuis un autre compte), mais ici l’invité est un objet réel dans ton annuaire, auquel tu attribues des groupes et des rôles comme pour un employé."
+        },
+        {
+          "h": "Suppression, restauration et licences",
+          "html": "<p><strong>Suppression</strong> : un utilisateur supprimé va dans <em>Deleted users</em> et reste restaurable pendant <strong>30 jours</strong> (puis suppression définitive) ; les groupes M365 supprimés aussi (30 jours). Un utilisateur restauré retrouve ses attributs et appartenances.</p><p><strong>Licences</strong> : chaque utilisateur doit avoir une <em>usage location</em> (pays) avant qu’on lui attribue une licence (Microsoft 365, Entra ID P1/P2…). L’attribution peut se faire <strong>par groupe</strong> (group-based licensing, nécessite P1) : tout membre du groupe reçoit la licence, y compris via règle dynamique. En cas de conflit ou de manque de licences, le portail affiche des erreurs de licence sur le groupe.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « l’attribution de licence échoue » → vérifie d’abord l’<strong>usage location</strong> de l’utilisateur. Autre piège : un compte supprimé il y a plus de 30 jours est irrécupérable ; un compte <em>synchronisé</em> se supprime/restaure côté AD DS, pas côté portail."
+        }
+      ],
+      "awsBridge": "AWS IAM Users/Groups gèrent des accès AWS ; Entra ID est un vrai annuaire d’entreprise. Un groupe Entra Security ≈ un groupe IAM, mais il sert aussi pour Microsoft 365 et les apps SaaS. Les groupes dynamiques n’ont pas d’équivalent IAM natif (on s’en approche avec IAM Identity Center + attributs SCIM). Les invités B2B ≈ identités fédérées/cross-account, mais matérialisées dans ton annuaire.",
+      "keyPoints": [
+        "Member vs Guest (type) et Cloud vs synchronisé (source) sont deux axes indépendants.",
+        "Bulk create / bulk invite / bulk delete par fichier CSV dans Users → Bulk operations.",
+        "Security = accès, Microsoft 365 = collaboration ; seul Security accepte appareils et imbrication.",
+        "Appartenance dynamique par règle d’attribut = licence Entra ID P1, aucun ajout manuel.",
+        "Invitation B2B : l’invité doit accepter ; External collaboration settings contrôlent qui invite.",
+        "Utilisateur ou groupe M365 supprimé : restaurable 30 jours.",
+        "Licence : usage location obligatoire ; attribution par groupe possible (P1)."
+      ],
+      "glossary": [
+        {
+          "term": "UPN",
+          "def": "User Principal Name, identifiant de connexion de la forme user@domaine."
+        },
+        {
+          "term": "Guest",
+          "def": "Utilisateur externe invité via B2B collaboration."
+        },
+        {
+          "term": "Dynamic group",
+          "def": "Groupe dont les membres sont calculés par une règle sur les attributs (P1)."
+        },
+        {
+          "term": "Usage location",
+          "def": "Pays de l’utilisateur, requis avant toute attribution de licence."
+        },
+        {
+          "term": "Microsoft Entra Connect",
+          "def": "Outil qui synchronise AD DS on-premises vers Entra ID."
+        },
+        {
+          "term": "B2B collaboration",
+          "def": "Invitation de personnes externes qui gardent leur propre identité."
+        }
+      ],
+      "lab": {
+        "title": "Gérer des identités Entra ID (inspiré de LAB_01)",
+        "goal": "Créer un utilisateur, un invité, un groupe dynamique et attribuer une licence par groupe.",
+        "cost": "Gratuit (un tenant de test ; groupes dynamiques et licences par groupe nécessitent P1, essai gratuit possible)",
+        "steps": [
+          "Portail Entra admin center → Users → New user → Create new user : alice, usage location France.",
+          "Users → Invite external user : invite une adresse e-mail de test, observe le statut Pending acceptance.",
+          "Users → Bulk operations → Bulk create : télécharge le CSV, ajoute 2 lignes, téléverse, consulte Bulk operation results.",
+          "Groups → New group : type Security, membership Dynamic User, règle (user.department -eq \"Finance\").",
+          "Modifie le Department d’alice en Finance puis vérifie son arrivée dans le groupe.",
+          "Supprime alice, ouvre Deleted users, restaure-la."
+        ],
+        "cli": "az ad user create --display-name 'Alice Dupont' --user-principal-name alice@<tonDomaine> --password '<MotDePasse>'\naz ad group create --display-name grp-finance --mail-nickname grp-finance\naz ad group member add --group grp-finance --member-id $(az ad user show --id alice@<tonDomaine> --query id -o tsv)\naz ad user delete --id alice@<tonDomaine>\n# PowerShell (module Microsoft.Graph)\nConnect-MgGraph -Scopes User.ReadWrite.All,Group.ReadWrite.All\nNew-MgGroup -DisplayName grp-it -MailEnabled:$false -SecurityEnabled -MailNickname grp-it",
+        "cleanup": "Supprime les utilisateurs et groupes de test (Users → Delete, puis Deleted users → Delete permanently si besoin).",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_01-Manage_Entra_ID_Identities.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Gérer les utilisateurs Microsoft Entra",
+          "u": "https://learn.microsoft.com/fr-fr/entra/fundamentals/how-to-create-delete-users"
+        },
+        {
+          "t": "Microsoft Learn — Règles d’appartenance dynamique",
+          "u": "https://learn.microsoft.com/fr-fr/entra/identity/users/groups-dynamic-membership"
+        },
+        {
+          "t": "Microsoft Learn — Collaboration B2B",
+          "u": "https://learn.microsoft.com/fr-fr/entra/external-id/what-is-b2b"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Deux valeurs de User type ?",
+          "a": "Member et Guest."
+        },
+        {
+          "q": "Que veut dire « source : Windows Server AD » ?",
+          "a": "Compte synchronisé depuis l’AD DS on-premises via Entra Connect."
+        },
+        {
+          "q": "Licence requise pour un groupe à appartenance dynamique ?",
+          "a": "Microsoft Entra ID P1."
+        },
+        {
+          "q": "Quelle opération crée des utilisateurs depuis un CSV ?",
+          "a": "Users → Bulk operations → Bulk create."
+        },
+        {
+          "q": "Différence principale Security vs Microsoft 365 ?",
+          "a": "Security = accès aux ressources ; M365 = collaboration (mail, Teams, SharePoint)."
+        },
+        {
+          "q": "Durée de restauration d’un utilisateur supprimé ?",
+          "a": "30 jours."
+        },
+        {
+          "q": "Attribut obligatoire avant d’attribuer une licence ?",
+          "a": "Usage location."
+        },
+        {
+          "q": "Peut-on ajouter à la main un membre à un groupe dynamique ?",
+          "a": "Non."
+        },
+        {
+          "q": "Statut d’un invité qui n’a pas cliqué sur le lien ?",
+          "a": "Pending acceptance."
+        },
+        {
+          "q": "Où règle-t-on qui peut inviter des externes ?",
+          "a": "External collaboration settings (External Identities)."
+        },
+        {
+          "q": "Qui gère les membres d’un groupe sans être admin ?",
+          "a": "Le propriétaire (owner) du groupe."
+        },
+        {
+          "q": "Les groupes M365 peuvent-ils être imbriqués dans un autre groupe ?",
+          "a": "Non."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-01-q1",
+          "type": "single",
+          "q": "Contoso veut que tous les utilisateurs dont le département est Sales rejoignent automatiquement le groupe grp-sales, et le quittent s’ils changent de département. Que faut-il configurer ?",
+          "choices": [
+            "Un groupe Security avec appartenance Assigned",
+            "Un groupe Security avec appartenance Dynamic User (Entra ID P1)",
+            "Un groupe Microsoft 365 avec appartenance Assigned et un runbook",
+            "Une unité administrative"
+          ],
+          "answer": 1,
+          "explain": "Dynamic User + règle sur department, licence P1. Assigned est manuel ; le runbook est superflu (effort admin) ; une administrative unit délègue l’administration, elle ne calcule pas l’appartenance."
+        },
+        {
+          "id": "id-01-q2",
+          "type": "single",
+          "q": "Tu essaies d’attribuer une licence Microsoft 365 à un nouvel utilisateur et l’opération échoue. Quelle propriété est probablement manquante ?",
+          "choices": [
+            "Manager",
+            "Usage location",
+            "Job title",
+            "Alternate email"
+          ],
+          "answer": 1,
+          "explain": "La licence exige une usage location. Les autres propriétés sont facultatives."
+        },
+        {
+          "id": "id-01-q3",
+          "type": "single",
+          "q": "Un utilisateur a été supprimé par erreur il y a 12 jours. Que fais-tu ?",
+          "choices": [
+            "Le recréer, il retrouvera ses groupes",
+            "Le restaurer depuis Deleted users",
+            "Ouvrir un ticket Microsoft",
+            "Rien : il est supprimé définitivement"
+          ],
+          "answer": 1,
+          "explain": "Restaurable pendant 30 jours depuis Deleted users, avec ses attributs. Recréer produirait un nouvel objet avec un nouvel ID."
+        },
+        {
+          "id": "id-01-q4",
+          "type": "single",
+          "q": "Tu dois créer 200 comptes utilisateurs à partir d’une liste RH avec le MINIMUM d’effort administratif. Que choisis-tu ?",
+          "choices": [
+            "Créer chaque utilisateur dans le portail",
+            "Bulk create avec un fichier CSV",
+            "Bulk invite",
+            "Installer Entra Connect"
+          ],
+          "answer": 1,
+          "explain": "Bulk create via CSV. Bulk invite crée des invités ; Entra Connect sert à synchroniser un AD existant."
+        },
+        {
+          "id": "id-01-q5",
+          "type": "single",
+          "q": "Dans l’AD DS on-premises de Contoso, tu vois un compte synchronisé dont le département est faux. Où le corriger ?",
+          "choices": [
+            "Dans le portail Entra, propriété Department",
+            "Dans l’AD DS, puis attendre la synchronisation",
+            "Dans Microsoft 365 admin center",
+            "Via un groupe dynamique"
+          ],
+          "answer": 1,
+          "explain": "La source de vérité est l’AD DS : les attributs synchronisés ne se modifient pas dans le cloud."
+        },
+        {
+          "id": "id-01-q6",
+          "type": "single",
+          "q": "Un partenaire externe doit accéder à une application Contoso avec son propre compte professionnel. Quelle fonctionnalité utilises-tu ?",
+          "choices": [
+            "Créer un compte Member avec mot de passe",
+            "Inviter un utilisateur B2B (Guest)",
+            "Créer une unité administrative",
+            "Configurer SSPR"
+          ],
+          "answer": 1,
+          "explain": "B2B collaboration : l’invité garde son identité. Créer un Member te force à gérer son mot de passe."
+        },
+        {
+          "id": "id-01-q7",
+          "type": "multi",
+          "q": "Quels éléments peuvent être membres d’un groupe de type Security ? (Choisis 2 réponses)",
+          "choices": [
+            "Utilisateurs",
+            "Appareils",
+            "Abonnements Azure",
+            "Resource groups"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Utilisateurs, appareils, autres groupes et service principals. Les abonnements et resource groups sont des scopes Azure, pas des objets d’annuaire."
+        },
+        {
+          "id": "id-01-q8",
+          "type": "multi",
+          "q": "Quelles affirmations sur les groupes dynamiques sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Ils exigent des licences Entra ID P1",
+            "On peut y ajouter manuellement des membres",
+            "L’appartenance est calculée à partir des attributs",
+            "Ils sont réservés aux groupes Microsoft 365"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Règle + P1. L’ajout manuel est impossible ; les dynamiques existent pour Security et M365."
+        },
+        {
+          "id": "id-01-q9",
+          "type": "yesno",
+          "q": "Contoso a un tenant Entra. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Un utilisateur supprimé peut être restauré pendant 30 jours.",
+            "Une licence peut être attribuée à un groupe pour licencier tous ses membres.",
+            "Un invité B2B gère son mot de passe dans le tenant Contoso."
+          ],
+          "answer": [
+            true,
+            true,
+            false
+          ],
+          "explain": "L’invité conserve son identité et son mot de passe chez son fournisseur. Le licensing par groupe nécessite P1."
+        },
+        {
+          "id": "id-01-q10",
+          "type": "order",
+          "q": "Dans quel ordre inviter un utilisateur externe et lui donner l’accès à une ressource ?",
+          "items": [
+            "Envoyer l’invitation B2B",
+            "L’invité accepte l’invitation",
+            "Ajouter l’invité à un groupe Security",
+            "Attribuer un rôle RBAC au groupe"
+          ],
+          "explain": "Invitation, acceptation, puis ajout au groupe et attribution d’un rôle (bonne pratique : rôles aux groupes)."
+        }
+      ]
+    },
+    {
+      "id": "id-02",
+      "title": "SSPR, unités administratives et rôles Entra",
+      "minutes": 30,
+      "hook": "Dans un immeuble, il y a deux sortes de clés : celles qui ouvrent les bureaux administratifs (gérer les badges des employés) et celles qui ouvrent les salles techniques (serveurs, compteurs). Entra ID a ses rôles pour gérer l’annuaire ; Azure RBAC a les siens pour gérer les ressources. Les confondre est l’erreur numéro un de l’examen.",
+      "objectives": [
+        "Configurer le Self-Service Password Reset (portée, méthodes, nombre requis, write-back)",
+        "Utiliser les administrative units pour déléguer par périmètre",
+        "Distinguer rôles Entra et rôles Azure RBAC",
+        "Savoir utiliser « Access management for Azure resources » (élévation du Global Admin)",
+        "Situer PIM (P2) et l’accès conditionnel (P1)"
+      ],
+      "sections": [
+        {
+          "h": "Self-Service Password Reset (SSPR)",
+          "html": "<p>SSPR permet à l’utilisateur de réinitialiser ou débloquer lui-même son mot de passe, sans appeler le support. Configuration : Entra admin center → Protection → Password reset.</p><ul><li><strong>Self service password reset enabled</strong> : <code>None</code>, <code>Selected</code> (un groupe) ou <code>All</code>.</li><li><strong>Authentication methods</strong> : nombre de méthodes requises pour réinitialiser (1 ou 2) et méthodes autorisées : application mobile (notification ou code), e-mail, téléphone mobile (SMS/appel), téléphone professionnel, questions de sécurité (réinitialisation seulement).</li><li><strong>Registration</strong> : obliger l’inscription à la connexion, fréquence de reconfirmation.</li><li><strong>Notifications</strong> et <strong>Customization</strong> (contact helpdesk).</li><li><strong>On-premises integration</strong> : <em>Write back passwords to on-premises directory</em> (via Entra Connect) pour les comptes synchronisés.</li></ul><p>Les comptes administrateurs sont toujours soumis à une politique à <strong>deux méthodes</strong> forcée par Microsoft, quelle que soit ta configuration.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : SSPR pour un utilisateur <strong>hybride</strong> (synchronisé) sans <em>password writeback</em> activé → l’utilisateur peut réinitialiser dans le cloud mais le mot de passe on-premises ne change pas (ou l’opération échoue). Il faut Entra Connect + licence P1/P2. Les questions de sécurité ne sont pas autorisées pour les admins. SSPR « Selected » = un seul groupe."
+        },
+        {
+          "h": "Schéma : flux de réinitialisation",
+          "svg": "<svg viewBox='0 0 700 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Flux SSPR avec vérification puis write-back vers AD DS'><rect class='box' x='20' y='30' width='120' height='60' rx='8'/><text class='t tc' x='80' y='56'>Utilisateur</text><text class='ts tc' x='80' y='74'>mot de passe oublié</text><rect class='box2 id' x='190' y='30' width='140' height='60' rx='8'/><text class='tb tc' x='260' y='56'>Entra ID</text><text class='ts tc' x='260' y='74'>portée SSPR ?</text><rect class='box2 warn' x='380' y='30' width='140' height='60' rx='8'/><text class='tb tc' x='450' y='56'>Vérification</text><text class='ts tc' x='450' y='74'>1 ou 2 méthodes</text><rect class='box2 ok' x='570' y='30' width='110' height='60' rx='8'/><text class='tb tc' x='625' y='56'>Nouveau</text><text class='ts tc' x='625' y='74'>mot de passe</text><path class='arrow' d='M140 60 L190 60' marker-end='url(#arr)'/><path class='arrow' d='M330 60 L380 60' marker-end='url(#arr)'/><path class='arrow' d='M520 60 L570 60' marker-end='url(#arr)'/><rect class='box' x='380' y='150' width='140' height='60' rx='8'/><text class='tb tc' x='450' y='176'>Entra Connect</text><text class='ts tc' x='450' y='194'>password writeback</text><rect class='box' x='570' y='150' width='110' height='60' rx='8'/><text class='tb tc' x='625' y='176'>AD DS</text><text class='ts tc' x='625' y='194'>on-premises</text><path class='arrow' d='M625 90 L520 150' marker-end='url(#arr)'/><path class='arrow' d='M520 180 L570 180' marker-end='url(#arr)'/><text class='ts' x='20' y='170'>Portée None / Selected / All</text><text class='ts' x='20' y='190'>Méthodes : app, e-mail, SMS, appel</text><text class='ts' x='20' y='210'>Hybride : writeback obligatoire</text></svg>",
+          "caption": "Le writeback répercute le nouveau mot de passe vers l’AD DS pour les comptes synchronisés."
+        },
+        {
+          "h": "Unités administratives (administrative units)",
+          "html": "<p>Une <strong>administrative unit (AU)</strong> est un conteneur d’objets d’annuaire (utilisateurs, groupes, appareils) auquel on <strong>délègue des rôles Entra avec un périmètre restreint</strong>. Exemple : un Helpdesk Administrator pour l’AU « Filiale Cotonou » ne peut réinitialiser les mots de passe que des utilisateurs de cette AU.</p><ul><li>Les membres s’ajoutent à la main ou par règle dynamique (P1).</li><li>On attribue un rôle <em>scopé à l’AU</em> (User Administrator, Helpdesk Administrator, Groups Administrator, License Administrator, Authentication Administrator…).</li><li>Un rôle attribué au niveau de l’AU ne donne aucun droit hors de l’AU.</li><li>L’AU n’a rien à voir avec les management groups Azure.</li></ul>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : une administrative unit <strong>n’accorde aucun accès aux ressources Azure</strong> et ne s’utilise pas comme scope RBAC. Elle limite uniquement un rôle <em>Entra</em> à une partie de l’annuaire. Un administrateur de l’AU ne peut pas gérer un utilisateur placé hors AU."
+        },
+        {
+          "h": "Rôles Entra vs rôles Azure RBAC",
+          "html": "<table><thead><tr><th></th><th>Rôles Entra</th><th>Azure RBAC</th></tr></thead><tbody><tr><td>Gère</td><td>L’annuaire : utilisateurs, groupes, domaines, SSPR, apps</td><td>Les ressources Azure : VM, storage, VNet…</td></tr><tr><td>Scope</td><td>Tenant, administrative unit, application</td><td>Management group, subscription, resource group, ressource</td></tr><tr><td>Où ?</td><td>Entra admin center → Roles and administrators</td><td>Access control (IAM) d’un scope Azure</td></tr><tr><td>Exemples</td><td>Global Administrator, User Administrator, Helpdesk Administrator, Password Administrator, Groups Administrator</td><td>Owner, Contributor, Reader, User Access Administrator</td></tr></tbody></table><p>Un Global Administrator n’a <strong>aucun accès</strong> aux abonnements Azure par défaut. Un Owner d’abonnement n’a <strong>aucun pouvoir</strong> sur l’annuaire.</p>"
+        },
+        {
+          "h": "Schéma : deux plans de contrôle séparés",
+          "svg": "<svg viewBox='0 0 700 270' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Rôles Entra pour l’annuaire, RBAC pour les ressources Azure'><rect class='box2 id' x='20' y='20' width='320' height='230' rx='10'/><text class='tb' x='36' y='46'>Rôles Microsoft Entra</text><text class='ts' x='36' y='64'>Plan : annuaire (tenant)</text><rect class='box' x='36' y='80' width='288' height='32' rx='6'/><text class='t' x='46' y='101'>Global Administrator</text><rect class='box' x='36' y='120' width='288' height='32' rx='6'/><text class='t' x='46' y='141'>User / Groups Administrator</text><rect class='box' x='36' y='160' width='288' height='32' rx='6'/><text class='t' x='46' y='181'>Helpdesk / Password Admin</text><text class='ts' x='36' y='222'>Gère : users, groupes, SSPR, domaines</text><rect class='box2 cp' x='360' y='20' width='320' height='230' rx='10'/><text class='tb' x='376' y='46'>Rôles Azure RBAC</text><text class='ts' x='376' y='64'>Plan : ressources Azure</text><rect class='box' x='376' y='80' width='288' height='32' rx='6'/><text class='t' x='386' y='101'>Owner</text><rect class='box' x='376' y='120' width='288' height='32' rx='6'/><text class='t' x='386' y='141'>Contributor / Reader</text><rect class='box' x='376' y='160' width='288' height='32' rx='6'/><text class='t' x='386' y='181'>User Access Administrator</text><text class='ts' x='376' y='222'>Gère : VM, storage, réseau…</text><path class='dash' d='M340 135 L360 135'/></svg>",
+          "caption": "Deux systèmes indépendants : l’un n’implique pas l’autre."
+        },
+        {
+          "h": "Élévation d’accès du Global Administrator",
+          "html": "<p>Pour qu’un Global Administrator gère <em>tous</em> les abonnements et management groups du tenant (par ex. reprendre la main quand plus personne n’est Owner), il active <strong>Entra admin center → Properties → Access management for Azure resources → Yes</strong>. Cela lui attribue le rôle Azure <strong>User Access Administrator</strong> au scope racine <code>/</code> (au-dessus des management groups). Il peut alors s’attribuer un rôle sur un abonnement. À la fin, on remet l’option sur <em>No</em> et on retire l’attribution.</p><pre>az rest --method post --url '/providers/Microsoft.Authorization/elevateAccess?api-version=2016-07-01'\naz role assignment delete --assignee admin@contoso.com --role 'User Access Administrator' --scope '/'</pre>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : l’élévation donne <strong>User Access Administrator</strong> (droit de gérer les accès), pas Owner ni Contributor. Elle s’applique au scope racine. Et elle doit être faite par un Global Administrator : un Owner d’abonnement ne peut pas se l’accorder."
+        },
+        {
+          "h": "Aperçu : PIM et accès conditionnel",
+          "html": "<ul><li><strong>Privileged Identity Management (PIM)</strong> (Entra ID <strong>P2</strong>) : accès <em>just-in-time</em> aux rôles Entra ET Azure. Un rôle devient <em>eligible</em>, l’utilisateur l’active (avec justification, MFA, approbation) pour une durée limitée.</li><li><strong>Conditional Access</strong> (Entra ID <strong>P1</strong>) : politiques « si (qui, quelle app, quel appareil, quel lieu, quel risque) alors (bloquer, exiger MFA, exiger appareil conforme) ». Les Security defaults gratuits imposent MFA de base, mais ne se combinent pas avec l’accès conditionnel.</li></ul>"
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : PIM ≈ rôles IAM assumés temporairement (STS) avec approbation ; l’accès conditionnel ≈ conditions dans les policies IAM + SCP, mais côté identité (MFA, localisation, appareil)."
+        }
+      ],
+      "awsBridge": "AWS IAM mélange identité et permissions dans un seul service. Chez Microsoft, l’annuaire (Entra) et l’autorisation sur les ressources (Azure RBAC) sont deux systèmes distincts. Les rôles Entra ≈ permissions d’administration IAM/Identity Center ; Azure RBAC ≈ policies IAM sur les ressources. Les AU ressemblent aux permissions boundaries limitées à un périmètre d’identités. PIM ≈ rôles temporaires assumés.",
+      "keyPoints": [
+        "SSPR : portée None/Selected/All, 1 ou 2 méthodes, writeback pour les comptes hybrides.",
+        "Les admins sont toujours forcés à 2 méthodes et sans questions de sécurité.",
+        "Une administrative unit délègue un rôle Entra à un sous-ensemble de l’annuaire, pas l’accès aux ressources.",
+        "Rôles Entra = annuaire ; Azure RBAC = ressources : le Global Admin n’a pas accès aux abonnements par défaut.",
+        "Access management for Azure resources donne User Access Administrator au scope racine.",
+        "PIM = just-in-time (P2) ; Conditional Access = politiques d’accès (P1)."
+      ],
+      "glossary": [
+        {
+          "term": "SSPR",
+          "def": "Self-Service Password Reset : réinitialisation du mot de passe par l’utilisateur."
+        },
+        {
+          "term": "Password writeback",
+          "def": "Répercute le mot de passe changé dans le cloud vers l’AD DS (via Entra Connect)."
+        },
+        {
+          "term": "Administrative unit",
+          "def": "Conteneur d’objets d’annuaire pour déléguer des rôles Entra à portée restreinte."
+        },
+        {
+          "term": "Global Administrator",
+          "def": "Rôle Entra le plus élevé : tous les droits sur l’annuaire."
+        },
+        {
+          "term": "PIM",
+          "def": "Privileged Identity Management : activation de rôles à la demande, limitée dans le temps."
+        },
+        {
+          "term": "Conditional Access",
+          "def": "Politiques conditionnelles d’accès (MFA, appareil conforme…)."
+        }
+      ],
+      "lab": {
+        "title": "SSPR et unité administrative",
+        "goal": "Activer SSPR pour un groupe pilote et déléguer le Helpdesk d’une unité administrative.",
+        "cost": "Gratuit (SSPR pour comptes cloud gratuit en partie ; AU et dynamique requièrent P1 en essai)",
+        "steps": [
+          "Entra admin center → Protection → Password reset → Selected → groupe grp-sspr.",
+          "Authentication methods : 2 méthodes requises, coche app mobile + e-mail. Enregistre.",
+          "Connecte-toi en navigation privée avec un membre du groupe, clique « Mot de passe oublié ».",
+          "Roles & admins → Administrative units → New : AU-Cotonou, ajoute 2 utilisateurs.",
+          "Dans l’AU → Roles and administrators → Helpdesk Administrator → ajoute bob. Vérifie que bob ne peut réinitialiser que les membres de l’AU.",
+          "Properties → Access management for Azure resources : observe l’option (ne l’active que si nécessaire)."
+        ],
+        "cli": "# Créer une AU via Microsoft Graph PowerShell\nConnect-MgGraph -Scopes AdministrativeUnit.ReadWrite.All\n$au = New-MgDirectoryAdministrativeUnit -DisplayName 'AU-Cotonou'\nNew-MgDirectoryAdministrativeUnitMemberByRef -AdministrativeUnitId $au.Id -BodyParameter @{'@odata.id'='https://graph.microsoft.com/v1.0/users/<idUtilisateur>'}",
+        "cleanup": "Supprime l’AU de test et remets SSPR sur None.",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_01-Manage_Entra_ID_Identities.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Planifier SSPR",
+          "u": "https://learn.microsoft.com/fr-fr/entra/identity/authentication/concept-sspr-howitworks"
+        },
+        {
+          "t": "Microsoft Learn — Unités administratives",
+          "u": "https://learn.microsoft.com/fr-fr/entra/identity/role-based-access-control/administrative-units"
+        },
+        {
+          "t": "Microsoft Learn — Élever l’accès pour gérer toutes les ressources Azure",
+          "u": "https://learn.microsoft.com/fr-fr/azure/role-based-access-control/elevate-access-global-admin"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Trois portées possibles de SSPR ?",
+          "a": "None, Selected (un groupe), All."
+        },
+        {
+          "q": "Que faut-il pour SSPR d’un utilisateur synchronisé ?",
+          "a": "Password writeback via Entra Connect (P1/P2)."
+        },
+        {
+          "q": "Combien de méthodes pour les comptes admin ?",
+          "a": "Toujours 2."
+        },
+        {
+          "q": "À quoi sert une administrative unit ?",
+          "a": "Déléguer des rôles Entra sur une partie de l’annuaire."
+        },
+        {
+          "q": "Un rôle d’AU donne-t-il accès aux ressources Azure ?",
+          "a": "Non."
+        },
+        {
+          "q": "Rôle Entra pour réinitialiser les mots de passe des non-admins ?",
+          "a": "Helpdesk Administrator (ou Password Administrator)."
+        },
+        {
+          "q": "Le Global Admin a-t-il accès aux abonnements par défaut ?",
+          "a": "Non."
+        },
+        {
+          "q": "Que fait « Access management for Azure resources » ?",
+          "a": "Donne User Access Administrator au scope racine au Global Admin."
+        },
+        {
+          "q": "Licence de PIM ?",
+          "a": "Entra ID P2."
+        },
+        {
+          "q": "Licence de l’accès conditionnel ?",
+          "a": "Entra ID P1."
+        },
+        {
+          "q": "Rôle Entra pour gérer licences et groupes ?",
+          "a": "License Administrator / Groups Administrator."
+        },
+        {
+          "q": "Les Owner d’abonnement gèrent-ils l’annuaire ?",
+          "a": "Non : RBAC et rôles Entra sont indépendants."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-02-q1",
+          "type": "single",
+          "q": "Contoso veut que seuls les 50 employés du groupe grp-pilote puissent utiliser SSPR. Que configures-tu ?",
+          "choices": [
+            "SSPR = All",
+            "SSPR = Selected et le groupe grp-pilote",
+            "SSPR = None",
+            "Un accès conditionnel"
+          ],
+          "answer": 1,
+          "explain": "Selected cible un groupe. All concerne tous les utilisateurs ; None désactive."
+        },
+        {
+          "id": "id-02-q2",
+          "type": "single",
+          "q": "Des utilisateurs synchronisés depuis AD DS réinitialisent leur mot de passe via SSPR mais ne peuvent pas se connecter aux serveurs on-premises avec le nouveau mot de passe. Que faut-il activer ?",
+          "choices": [
+            "Conditional Access",
+            "Password writeback dans Entra Connect",
+            "MFA",
+            "Une unité administrative"
+          ],
+          "answer": 1,
+          "explain": "Le writeback répercute le changement vers l’AD DS. Les autres options ne changent pas ce flux."
+        },
+        {
+          "id": "id-02-q3",
+          "type": "single",
+          "q": "Tu dois permettre à un technicien de réinitialiser les mots de passe des seuls utilisateurs de la filiale de Cotonou, avec le moins de privilèges possible. Que fais-tu ?",
+          "choices": [
+            "Lui donner Global Administrator",
+            "Créer une AU avec les utilisateurs de Cotonou et lui attribuer Helpdesk Administrator sur cette AU",
+            "Lui attribuer Contributor sur l’abonnement",
+            "Lui attribuer Owner sur le resource group"
+          ],
+          "answer": 1,
+          "explain": "AU + rôle Entra scopé. Contributor/Owner sont des rôles Azure RBAC sans effet sur l’annuaire."
+        },
+        {
+          "id": "id-02-q4",
+          "type": "single",
+          "q": "Un Global Administrator ne voit aucun abonnement Azure dans le portail. Que doit-il faire pour gérer tous les abonnements du tenant ?",
+          "choices": [
+            "Activer Access management for Azure resources",
+            "Créer une nouvelle subscription",
+            "Se mettre Owner sur le tenant dans Entra",
+            "Activer PIM"
+          ],
+          "answer": 0,
+          "explain": "L’option donne User Access Administrator au scope racine. « Owner sur le tenant » n’existe pas dans Entra."
+        },
+        {
+          "id": "id-02-q5",
+          "type": "single",
+          "q": "Bob est Owner d’un abonnement Azure. Peut-il créer un nouvel utilisateur dans l’annuaire Entra ?",
+          "choices": [
+            "Oui, Owner a tous les droits",
+            "Non, il lui faut un rôle Entra comme User Administrator",
+            "Oui, mais seulement des invités",
+            "Oui via Azure Policy"
+          ],
+          "answer": 1,
+          "explain": "Owner est un rôle RBAC sur les ressources, sans droits sur l’annuaire."
+        },
+        {
+          "id": "id-02-q6",
+          "type": "single",
+          "q": "Quelle fonctionnalité permet d’exiger MFA uniquement quand l’utilisateur se connecte hors du réseau d’entreprise ?",
+          "choices": [
+            "SSPR",
+            "Conditional Access (P1)",
+            "Administrative units",
+            "Azure Policy"
+          ],
+          "answer": 1,
+          "explain": "Les politiques conditionnelles prennent en compte lieu, appareil, risque."
+        },
+        {
+          "id": "id-02-q7",
+          "type": "multi",
+          "q": "Quelles méthodes d’authentification SSPR sont disponibles pour un utilisateur standard ? (Choisis 2 réponses)",
+          "choices": [
+            "Application mobile",
+            "Questions de sécurité",
+            "Carte à puce physique",
+            "Hash NTLM"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Les questions de sécurité sont permises pour les non-admins. Carte à puce et NTLM ne sont pas des méthodes SSPR."
+        },
+        {
+          "id": "id-02-q8",
+          "type": "multi",
+          "q": "Quelles affirmations sont vraies ? (Choisis 2 réponses)",
+          "choices": [
+            "Un rôle Entra s’applique à l’annuaire",
+            "Un rôle Azure RBAC se scope sur une administrative unit",
+            "PIM requiert Entra ID P2",
+            "SSPR requiert toujours Entra ID P2"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "RBAC se scope sur MG/subscription/RG/ressource ; SSPR complet (writeback) demande P1 ou plus, pas P2."
+        },
+        {
+          "id": "id-02-q9",
+          "type": "yesno",
+          "q": "Contoso utilise Entra ID P1. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Un Global Administrator a automatiquement accès aux ressources de tous les abonnements.",
+            "Une administrative unit peut limiter la portée d’un rôle Helpdesk Administrator.",
+            "Les administrateurs sont soumis à une politique SSPR à 2 méthodes."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "Le Global Admin doit élever son accès pour les ressources. L’AU délègue à un périmètre, les admins ont toujours 2 méthodes."
+        }
+      ]
+    },
+    {
+      "id": "id-03",
+      "title": "Azure RBAC : qui peut faire quoi, où",
+      "minutes": 35,
+      "hook": "Un hôtel donne à chaque employé un passe : la femme de ménage ouvre les chambres de l’étage 3, le directeur ouvre tout, le comptable ne lit que les registres. Le passe, c’est le rôle ; l’étage ou le bâtiment, c’est le scope ; l’employé, c’est le principal de sécurité. Azure RBAC est ce système de passes pour tes ressources.",
+      "objectives": [
+        "Identifier les principaux de sécurité et décomposer une attribution (principal + rôle + scope)",
+        "Lire une définition de rôle (Actions, NotActions, DataActions, AssignableScopes)",
+        "Choisir le rôle intégré au moindre privilège",
+        "Comprendre héritage, additivité et deny assignments",
+        "Créer un rôle personnalisé et interpréter les accès (Check access)"
+      ],
+      "sections": [
+        {
+          "h": "Les trois briques d’une attribution",
+          "html": "<p>Une <strong>role assignment</strong> (attribution de rôle) = <strong>principal de sécurité</strong> + <strong>définition de rôle</strong> + <strong>scope</strong>.</p><ul><li><strong>Principal</strong> : utilisateur, groupe, <em>service principal</em> (identité d’une application), <em>managed identity</em> (identité gérée d’une ressource Azure). Bonne pratique : attribuer à des <strong>groupes</strong>.</li><li><strong>Rôle</strong> : ensemble de permissions (Actions).</li><li><strong>Scope</strong> : <code>management group</code> → <code>subscription</code> → <code>resource group</code> → <code>resource</code>.</li></ul>"
+        },
+        {
+          "h": "Schéma : héritage et additivité",
+          "svg": "<svg viewBox='0 0 700 300' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Un rôle attribué à un scope parent est hérité par les enfants'><rect class='box' x='260' y='14' width='180' height='40' rx='6'/><text class='t tc' x='350' y='39'>Management group</text><rect class='box' x='260' y='84' width='180' height='40' rx='6'/><text class='t tc' x='350' y='109'>Subscription</text><rect class='box' x='260' y='154' width='180' height='40' rx='6'/><text class='t tc' x='350' y='179'>Resource group</text><rect class='box' x='260' y='224' width='180' height='40' rx='6'/><text class='t tc' x='350' y='249'>Resource (VM)</text><path class='arrow' d='M350 54 L350 84' marker-end='url(#arr)'/><path class='arrow' d='M350 124 L350 154' marker-end='url(#arr)'/><path class='arrow' d='M350 194 L350 224' marker-end='url(#arr)'/><rect class='box2 ok' x='20' y='80' width='190' height='48' rx='6'/><text class='tb' x='32' y='101'>Reader</text><text class='ts' x='32' y='119'>attribué ici : hérité en bas</text><path class='arrow' d='M210 104 L260 104' marker-end='url(#arr)'/><rect class='box2 id' x='490' y='150' width='190' height='48' rx='6'/><text class='tb' x='502' y='171'>VM Contributor</text><text class='ts' x='502' y='189'>RG + enfants</text><path class='arrow' d='M490 174 L440 174' marker-end='url(#arr)'/><rect class='box2 warn' x='490' y='220' width='190' height='48' rx='6'/><text class='tb' x='502' y='241'>Permissions VM = Reader</text><text class='ts' x='502' y='259'>+ VM Contributor (somme)</text></svg>",
+          "caption": "Les permissions descendent et s’additionnent ; on ne peut pas retirer un droit hérité en attribuant un rôle plus bas."
+        },
+        {
+          "h": "Schéma : lire une attribution",
+          "svg": "<svg viewBox='0 0 700 200' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Attribution : principal plus rôle plus scope'><rect class='box2 id' x='20' y='50' width='180' height='80' rx='8'/><text class='tb tc' x='110' y='80'>Principal</text><text class='ts tc' x='110' y='100'>grp-helpdesk</text><text class='ts tc' x='110' y='116'>(qui ?)</text><rect class='box2 cp' x='260' y='50' width='180' height='80' rx='8'/><text class='tb tc' x='350' y='80'>Rôle</text><text class='ts tc' x='350' y='100'>VM Contributor</text><text class='ts tc' x='350' y='116'>(quoi ?)</text><rect class='box2 st' x='500' y='50' width='180' height='80' rx='8'/><text class='tb tc' x='590' y='80'>Scope</text><text class='ts tc' x='590' y='100'>rg-prod</text><text class='ts tc' x='590' y='116'>(où ?)</text><text class='tb tc' x='230' y='95'>+</text><text class='tb tc' x='470' y='95'>+</text><text class='ts' x='20' y='170'>Sans scope, un rôle ne donne rien ; sans principal, il ne s’applique à personne.</text></svg>",
+          "caption": "Toute attribution répond à trois questions : qui, quoi, où."
+        },
+        {
+          "widget": "scope"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : RBAC est <strong>additif</strong>. Si un utilisateur est Reader sur l’abonnement et Contributor sur un RG, il est Contributor sur ce RG. Tu ne peux pas « enlever » Contributor en lui attribuant Reader plus bas. Pour interdire, il faut un <em>deny assignment</em> (créé par Azure Blueprints/Managed apps, pas à la main) ou une autre approche (retirer l’attribution au bon niveau)."
+        },
+        {
+          "h": "Anatomie d’une définition de rôle",
+          "html": "<pre>{\n  \"Name\": \"Virtual Machine Operator\",\n  \"IsCustom\": true,\n  \"Description\": \"Démarre, redémarre et supervise les VM.\",\n  \"Actions\": [\n    \"Microsoft.Compute/virtualMachines/read\",\n    \"Microsoft.Compute/virtualMachines/start/action\",\n    \"Microsoft.Compute/virtualMachines/restart/action\"\n  ],\n  \"NotActions\": [],\n  \"DataActions\": [],\n  \"NotDataActions\": [],\n  \"AssignableScopes\": [\"/subscriptions/&lt;subId&gt;\"]\n}</pre><ul><li><strong>Actions</strong> : opérations du <em>plan de contrôle</em> (ARM : créer, lire, supprimer une ressource). Format <code>Fournisseur/type/opération</code>, jokers <code>*</code> acceptés.</li><li><strong>NotActions</strong> : retirées de Actions (ce n’est pas un deny !).</li><li><strong>DataActions / NotDataActions</strong> : plan de <em>données</em> (lire un blob, lire un secret).</li><li><strong>AssignableScopes</strong> : où le rôle peut être attribué.</li></ul>"
+        },
+        {
+          "h": "Plan de contrôle vs plan de données",
+          "svg": "<svg viewBox='0 0 700 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Actions pour le plan de contrôle, DataActions pour le plan de données'><rect class='box2 cp' x='20' y='30' width='310' height='190' rx='10'/><text class='tb' x='36' y='56'>Plan de contrôle (ARM)</text><text class='ts' x='36' y='76'>Actions / NotActions</text><rect class='box' x='36' y='92' width='278' height='30' rx='6'/><text class='ts' x='46' y='112'>Créer / supprimer le storage account</text><rect class='box' x='36' y='130' width='278' height='30' rx='6'/><text class='ts' x='46' y='150'>Démarrer une VM</text><rect class='box' x='36' y='168' width='278' height='30' rx='6'/><text class='ts' x='46' y='188'>Lister les clés du compte</text><rect class='box2 st' x='370' y='30' width='310' height='190' rx='10'/><text class='tb' x='386' y='56'>Plan de données</text><text class='ts' x='386' y='76'>DataActions / NotDataActions</text><rect class='box' x='386' y='92' width='278' height='30' rx='6'/><text class='ts' x='396' y='112'>Lire un blob</text><rect class='box' x='386' y='130' width='278' height='30' rx='6'/><text class='ts' x='396' y='150'>Écrire dans une file (queue)</text><rect class='box' x='386' y='168' width='278' height='30' rx='6'/><text class='ts' x='396' y='188'>Lire un secret du Key Vault</text></svg>",
+          "caption": "Contributor gère le conteneur de blobs ; il ne lit pas forcément les blobs avec Entra : il faut Storage Blob Data Reader."
+        },
+        {
+          "h": "Rôles intégrés à connaître",
+          "html": "<table><thead><tr><th>Rôle</th><th>Permet</th></tr></thead><tbody><tr><td><strong>Owner</strong></td><td>Tout, y compris attribuer des rôles</td></tr><tr><td><strong>Contributor</strong></td><td>Tout sauf attribuer des rôles (et sans gérer les accès)</td></tr><tr><td><strong>Reader</strong></td><td>Lire uniquement</td></tr><tr><td><strong>User Access Administrator</strong></td><td>Gérer les attributions de rôles, rien d’autre</td></tr><tr><td><strong>Role Based Access Control Administrator</strong></td><td>Gérer les attributions, avec possibilité de restreindre par conditions les rôles attribuables</td></tr><tr><td><strong>Virtual Machine Contributor</strong></td><td>Gérer les VM, pas le VNet ni le storage auquel elles accèdent, ni l’accès aux VM comme administrateur</td></tr><tr><td><strong>Storage Blob Data Reader / Contributor / Owner</strong></td><td>Données blob (DataActions)</td></tr><tr><td><strong>Network Contributor</strong>, <strong>Monitoring Reader</strong>, <strong>Backup Contributor</strong>, <strong>Cost Management Contributor</strong>…</td><td>Rôles spécialisés</td></tr></tbody></table>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : <strong>Contributor ne peut pas attribuer de rôles</strong> (il manque <code>Microsoft.Authorization/*/Write</code>). Pour « déléguer la gestion des accès sans donner Contributor » → <em>User Access Administrator</em>. Piège inverse : Owner peut tout, à ne donner qu’au besoin."
+        },
+        {
+          "callout": "tip",
+          "html": "Moindre privilège : choisis le rôle le <em>plus étroit</em> possible, au scope le <em>plus bas</em> possible. Ex. : une équipe qui doit redémarrer les VM d’un RG → <em>Virtual Machine Contributor</em> sur ce RG, pas Contributor sur l’abonnement."
+        },
+        {
+          "h": "Rôles personnalisés (custom roles)",
+          "html": "<p>Quand aucun rôle intégré ne convient : copie un rôle existant, ajuste, enregistre. Un rôle custom a besoin d’un <code>AssignableScopes</code> valide (subscription, RG, ou management group). Il faut un droit comme <em>Owner</em> ou <em>User Access Administrator</em> pour le créer. Limite : 5000 custom roles par tenant.</p><pre>az role definition create --role-definition vm-operator.json\naz role assignment create --assignee grp-ops --role 'Virtual Machine Operator' --scope /subscriptions/&lt;subId&gt;/resourceGroups/rg-prod\n\nNew-AzRoleDefinition -InputFile .\\vm-operator.json\nNew-AzRoleAssignment -ObjectId &lt;groupId&gt; -RoleDefinitionName 'Virtual Machine Operator' -ResourceGroupName rg-prod</pre>"
+        },
+        {
+          "h": "Interpréter les accès : IAM et Check access",
+          "html": "<p>Dans n’importe quel scope : <strong>Access control (IAM)</strong> avec les onglets <em>Check access</em> (quels sont les droits effectifs d’un principal ici ?), <em>Role assignments</em> (qui a quoi, hérité compris : la colonne Scope indique « This resource » ou « (Inherited) »), <em>Roles</em>, <em>Deny assignments</em>, <em>Classic administrators</em>.</p><pre>az role assignment list --assignee alice@contoso.com --all --output table\nGet-AzRoleAssignment -SignInName alice@contoso.com</pre><p>Les <strong>deny assignments</strong> bloquent des actions même si un rôle les accorde ; ils sont créés par Azure et non par l’utilisateur (Blueprints, applications managées, Deployment Stacks).</p><p><strong>Limites</strong> : environ 5000 attributions de rôles par abonnement (utilise des groupes pour économiser) ; 500 par management group.</p>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : une attribution au niveau d’un <em>management group</em> met du temps à se propager et n’est visible que si l’utilisateur a accès au MG. Autre classique : un utilisateur dit « j’ai Contributor sur le storage account mais je ne peux pas lire les blobs » → il manque un rôle <em>Storage Blob Data</em> (plan de données)."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : une <em>IAM policy</em> attachée à un utilisateur ≈ une role assignment ; mais en AWS la policy contient les permissions et est attachée au principal, alors qu’en Azure le rôle est attribué à un scope. Les Actions/NotActions rappellent Action/NotAction, mais NotActions n’est pas un Deny explicite."
+        }
+      ],
+      "awsBridge": "IAM policies AWS : JSON attaché à l’identité (ou à la ressource), avec Allow/Deny explicites et un Deny qui l’emporte toujours. Azure RBAC : rôles autorisants uniquement (additifs), attribués à un scope hiérarchique, avec héritage. Le deny existe mais via deny assignments gérés par Azure. Équivalents : service principal ≈ utilisateur IAM programmatique, managed identity ≈ rôle IAM d’instance, Owner ≈ AdministratorAccess, Reader ≈ ReadOnlyAccess, scope ≈ ARN/Organisations.",
+      "keyPoints": [
+        "Attribution = principal + rôle + scope ; attribue de préférence à des groupes.",
+        "Scopes : MG → subscription → RG → resource, avec héritage descendant.",
+        "RBAC est additif ; pas de refus manuel (deny assignments créés par Azure).",
+        "Actions = plan de contrôle, DataActions = plan de données ; NotActions n’est pas un deny.",
+        "Contributor ne peut pas attribuer de rôles ; User Access Administrator oui.",
+        "Rôle custom en JSON avec AssignableScopes ; CLI : az role definition create.",
+        "Moindre privilège : rôle le plus étroit, scope le plus bas."
+      ],
+      "glossary": [
+        {
+          "term": "Security principal",
+          "def": "Entité à qui on attribue un rôle : user, group, service principal, managed identity."
+        },
+        {
+          "term": "Scope",
+          "def": "Niveau auquel s’applique l’attribution : MG, subscription, RG, ressource."
+        },
+        {
+          "term": "Role assignment",
+          "def": "Lien principal + rôle + scope."
+        },
+        {
+          "term": "DataActions",
+          "def": "Permissions sur les données (blobs, secrets) distinctes des permissions de gestion."
+        },
+        {
+          "term": "Deny assignment",
+          "def": "Blocage d’actions prioritaire sur les rôles, créé par Azure."
+        },
+        {
+          "term": "Managed identity",
+          "def": "Identité automatiquement gérée d’une ressource Azure pour s’authentifier sans secret."
+        }
+      ],
+      "lab": {
+        "title": "Gérer abonnements et RBAC (inspiré de LAB_02a)",
+        "goal": "Attribuer un rôle intégré à un groupe, créer un rôle personnalisé et vérifier l’héritage.",
+        "cost": "Gratuit (aucune ressource facturable : un resource group suffit)",
+        "steps": [
+          "Portail : crée un RG rg-rbac-lab et un groupe Entra grp-helpdesk avec un utilisateur test.",
+          "Resource group → Access control (IAM) → Add role assignment : Virtual Machine Contributor → grp-helpdesk.",
+          "Onglet Role assignments : repère la colonne Scope. Passe au niveau de l’abonnement, repère les rôles hérités.",
+          "Check access : saisis l’utilisateur test et lis ses droits effectifs.",
+          "Crée un rôle personnalisé à partir de Reader (Clone a role) en ajoutant la permission de redémarrer les VM, scope = abonnement.",
+          "Essaie d’attribuer un rôle avec un compte Contributor : constate l’échec."
+        ],
+        "cli": "az group create -n rg-rbac-lab -l westeurope\nGID=$(az ad group show -g grp-helpdesk --query id -o tsv)\naz role assignment create --assignee-object-id $GID --assignee-principal-type Group --role 'Virtual Machine Contributor' --resource-group rg-rbac-lab\naz role assignment list --resource-group rg-rbac-lab --output table\naz role definition create --role-definition vm-operator.json\n# PowerShell\nNew-AzRoleAssignment -ObjectId $GID -RoleDefinitionName 'Reader' -ResourceGroupName rg-rbac-lab\nGet-AzRoleAssignment -ResourceGroupName rg-rbac-lab",
+        "cleanup": "az role definition delete --name 'Virtual Machine Operator'\naz group delete -n rg-rbac-lab --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_02a_Manage_Subscriptions_and_RBAC_Entra.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Qu’est-ce qu’Azure RBAC ?",
+          "u": "https://learn.microsoft.com/fr-fr/azure/role-based-access-control/overview"
+        },
+        {
+          "t": "Microsoft Learn — Rôles intégrés Azure",
+          "u": "https://learn.microsoft.com/fr-fr/azure/role-based-access-control/built-in-roles"
+        },
+        {
+          "t": "Microsoft Learn — Rôles personnalisés Azure",
+          "u": "https://learn.microsoft.com/fr-fr/azure/role-based-access-control/custom-roles"
+        },
+        {
+          "t": "Microsoft Learn — Comprendre les définitions de rôles",
+          "u": "https://learn.microsoft.com/fr-fr/azure/role-based-access-control/role-definitions"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Les 3 composants d’une attribution de rôle ?",
+          "a": "Principal de sécurité, définition de rôle, scope."
+        },
+        {
+          "q": "Quatre types de principaux de sécurité ?",
+          "a": "User, group, service principal, managed identity."
+        },
+        {
+          "q": "Les scopes RBAC du plus large au plus étroit ?",
+          "a": "Management group, subscription, resource group, resource."
+        },
+        {
+          "q": "RBAC est-il additif ou soustractif ?",
+          "a": "Additif : les permissions de toutes les attributions s’additionnent."
+        },
+        {
+          "q": "Rôle qui peut tout faire, y compris attribuer des rôles ?",
+          "a": "Owner."
+        },
+        {
+          "q": "Rôle qui peut tout faire sauf attribuer des rôles ?",
+          "a": "Contributor."
+        },
+        {
+          "q": "Rôle qui ne fait que gérer les attributions ?",
+          "a": "User Access Administrator."
+        },
+        {
+          "q": "DataActions : à quoi servent-elles ?",
+          "a": "Permissions du plan de données (blobs, files, secrets)."
+        },
+        {
+          "q": "NotActions est-ce un deny ?",
+          "a": "Non, c’est un retrait de permissions de la liste Actions."
+        },
+        {
+          "q": "Champ qui limite où un rôle custom peut être attribué ?",
+          "a": "AssignableScopes."
+        },
+        {
+          "q": "Où vérifier les droits effectifs d’un utilisateur ?",
+          "a": "Access control (IAM) → Check access."
+        },
+        {
+          "q": "Qui crée les deny assignments ?",
+          "a": "Azure (Blueprints, Deployment stacks, managed apps), pas l’utilisateur directement."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-03-q1",
+          "type": "single",
+          "q": "L’équipe support de Contoso doit pouvoir démarrer et arrêter les VM du resource group rg-prod, sans pouvoir créer de réseaux. Quel est le meilleur choix ?",
+          "choices": [
+            "Owner sur l’abonnement",
+            "Virtual Machine Contributor sur rg-prod",
+            "Contributor sur l’abonnement",
+            "Reader sur rg-prod"
+          ],
+          "answer": 1,
+          "explain": "VM Contributor au scope RG respecte le moindre privilège. Owner/Contributor à l’abonnement sont trop larges ; Reader ne permet pas de démarrer."
+        },
+        {
+          "id": "id-03-q2",
+          "type": "single",
+          "q": "Alice est Contributor sur l’abonnement. Elle doit attribuer le rôle Reader à un collègue mais n’y parvient pas. Que lui donnes-tu avec le MOINS de privilèges ?",
+          "choices": [
+            "Owner sur l’abonnement",
+            "User Access Administrator sur l’abonnement",
+            "Global Administrator",
+            "Contributor sur le management group"
+          ],
+          "answer": 1,
+          "explain": "User Access Administrator ne gère que les accès. Owner donne trop ; Global Admin est un rôle Entra, il ne donne pas de droit RBAC sans élévation."
+        },
+        {
+          "id": "id-03-q3",
+          "type": "single",
+          "q": "Bob est Reader sur l’abonnement et Contributor sur le resource group rg-dev. Quel est son accès sur rg-dev ?",
+          "choices": [
+            "Reader",
+            "Contributor",
+            "Aucun accès",
+            "Owner"
+          ],
+          "answer": 1,
+          "explain": "Les permissions s’additionnent : Contributor sur rg-dev."
+        },
+        {
+          "id": "id-03-q4",
+          "type": "single",
+          "q": "Un développeur est Contributor sur un storage account mais reçoit une erreur d’autorisation en lisant un blob avec son compte Entra. Que dois-tu attribuer ?",
+          "choices": [
+            "Owner sur le storage account",
+            "Storage Blob Data Reader",
+            "Reader sur le resource group",
+            "Monitoring Reader"
+          ],
+          "answer": 1,
+          "explain": "La lecture de données blob est un DataAction ; Contributor ne l’inclut pas."
+        },
+        {
+          "id": "id-03-q5",
+          "type": "single",
+          "q": "Tu veux attribuer un même rôle à 40 utilisateurs de l’équipe finance. Quelle approche limite le nombre d’attributions et simplifie l’audit ?",
+          "choices": [
+            "40 attributions individuelles",
+            "Un groupe Security et une seule attribution",
+            "Un rôle personnalisé par utilisateur",
+            "Un service principal partagé"
+          ],
+          "answer": 1,
+          "explain": "On attribue aux groupes (limite d’attributions et gestion simplifiée)."
+        },
+        {
+          "id": "id-03-q6",
+          "type": "single",
+          "q": "Ton rôle personnalisé contient dans AssignableScopes uniquement /subscriptions/AAA. Peux-tu l’attribuer sur l’abonnement BBB ?",
+          "choices": [
+            "Oui",
+            "Non, il faut ajouter BBB à AssignableScopes",
+            "Oui si tu es Owner",
+            "Oui via PowerShell"
+          ],
+          "answer": 1,
+          "explain": "Un rôle ne peut être attribué que dans ses AssignableScopes."
+        },
+        {
+          "id": "id-03-q7",
+          "type": "single",
+          "q": "Une application tourne sur une VM et doit lire des blobs sans stocker de secret. Que configures-tu ?",
+          "choices": [
+            "Un compte utilisateur dédié avec mot de passe",
+            "Une managed identity avec Storage Blob Data Reader",
+            "Une clé de compte dans le code",
+            "Un rôle Owner sur la VM"
+          ],
+          "answer": 1,
+          "explain": "La managed identity est un principal sans secret à gérer ; on lui attribue un rôle data."
+        },
+        {
+          "id": "id-03-q8",
+          "type": "multi",
+          "q": "Quelles affirmations sur Azure RBAC sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Les permissions sont héritées vers les scopes enfants",
+            "NotActions crée un refus explicite prioritaire",
+            "Les rôles se cumulent entre plusieurs attributions",
+            "Un rôle attribué sur une ressource est hérité par le resource group"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "L’héritage va du parent vers l’enfant, jamais l’inverse. NotActions retire des permissions mais ne refuse pas si un autre rôle les donne."
+        },
+        {
+          "id": "id-03-q9",
+          "type": "multi",
+          "q": "Quels éléments sont des principaux de sécurité Azure ? (Choisis 2 réponses)",
+          "choices": [
+            "Service principal",
+            "Resource group",
+            "Managed identity",
+            "Tag"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Un RG est un scope ; un tag est un métadonnée."
+        },
+        {
+          "id": "id-03-q10",
+          "type": "yesno",
+          "q": "Contoso a un abonnement Prod avec plusieurs resource groups. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Un Contributor peut attribuer des rôles RBAC.",
+            "Un rôle attribué au niveau de l’abonnement est hérité par tous les resource groups.",
+            "Un utilisateur Owner peut créer des rôles personnalisés."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "Contributor n’a pas les droits Microsoft.Authorization/write ; Owner peut créer des rôles custom."
+        }
+      ]
+    },
+    {
+      "id": "id-04",
+      "title": "Azure Policy",
+      "minutes": 35,
+      "hook": "RBAC, c’est le vigile qui décide qui entre dans l’immeuble. Azure Policy, c’est le règlement intérieur : « pas de barbecue sur les balcons », « chaque appartement doit avoir un détecteur de fumée ». Peu importe qui tu es, même le propriétaire doit s’y plier. Policy contrôle ce qui est autorisé sur les ressources, pas qui agit.",
+      "objectives": [
+        "Distinguer définition, initiative, affectation, scope et exclusion",
+        "Choisir le bon effet (Deny, Audit, Append, Modify, DeployIfNotExists…)",
+        "Connaître l’ordre d’évaluation des effets",
+        "Lire la conformité et remédier (managed identity)",
+        "Opposer Policy (quoi) et RBAC (qui)"
+      ],
+      "sections": [
+        {
+          "h": "Les quatre briques",
+          "html": "<ul><li><strong>Policy definition</strong> : une règle JSON (<code>if</code> condition, <code>then</code> effet). Intégrée (built-in) ou personnalisée.</li><li><strong>Initiative definition</strong> (policy set) : un regroupement de définitions pour un objectif (ex. conformité ISO 27001).</li><li><strong>Assignment</strong> (affectation) : applique une définition ou initiative à un <em>scope</em> (MG, subscription, RG), avec ses <em>paramètres</em>, ses <em>exclusions</em> (<code>notScopes</code>) et son mode d’application.</li><li><strong>Remediation task</strong> : corrige les ressources existantes non conformes.</li></ul><p>L’héritage vaut aussi pour Policy : une affectation au management group s’applique à tout ce qui est en dessous, sauf ressources/RG/subscriptions exclus.</p>"
+        },
+        {
+          "h": "Schéma : de la définition à la conformité",
+          "svg": "<svg viewBox='0 0 700 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Définition, initiative, affectation, évaluation et conformité'><rect class='box' x='20' y='30' width='150' height='60' rx='8'/><text class='tb tc' x='95' y='56'>Définition</text><text class='ts tc' x='95' y='74'>if / then</text><rect class='box' x='20' y='120' width='150' height='60' rx='8'/><text class='tb tc' x='95' y='146'>Initiative</text><text class='ts tc' x='95' y='164'>groupe de définitions</text><rect class='box2 id' x='230' y='70' width='150' height='70' rx='8'/><text class='tb tc' x='305' y='96'>Affectation</text><text class='ts tc' x='305' y='114'>scope + paramètres</text><text class='ts tc' x='305' y='130'>+ exclusions</text><rect class='box2 warn' x='440' y='70' width='110' height='70' rx='8'/><text class='tb tc' x='495' y='96'>Évaluation</text><text class='ts tc' x='495' y='114'>création / ~24 h</text><rect class='box2 ok' x='600' y='30' width='90' height='50' rx='8'/><text class='tb tc' x='645' y='60'>Conforme</text><rect class='box2 ko' x='600' y='130' width='90' height='50' rx='8'/><text class='tb tc' x='645' y='156'>Non conf.</text><path class='arrow' d='M170 60 L230 90' marker-end='url(#arr)'/><path class='arrow' d='M170 150 L230 120' marker-end='url(#arr)'/><path class='arrow' d='M380 105 L440 105' marker-end='url(#arr)'/><path class='arrow' d='M550 90 L600 60' marker-end='url(#arr)'/><path class='arrow' d='M550 120 L600 150' marker-end='url(#arr)'/><rect class='box' x='440' y='200' width='250' height='44' rx='6'/><text class='ts' x='452' y='218'>Non conforme → remediation task</text><text class='ts' x='452' y='234'>(managed identity requise)</text><path class='arrow' d='M645 180 L645 200' marker-end='url(#arr)'/></svg>",
+          "caption": "Cycle de vie d’une politique, de la règle au rapport de conformité."
+        },
+        {
+          "h": "Exemple de définition",
+          "html": "<pre>{\n  \"mode\": \"Indexed\",\n  \"policyRule\": {\n    \"if\": {\n      \"not\": { \"field\": \"location\", \"in\": \"[parameters('allowedLocations')]\" }\n    },\n    \"then\": { \"effect\": \"deny\" }\n  },\n  \"parameters\": {\n    \"allowedLocations\": { \"type\": \"Array\" }\n  }\n}</pre><p>Les <strong>paramètres</strong> rendent la définition réutilisable (liste de régions, nom de tag, tailles de VM). Le <strong>mode</strong> <code>All</code> évalue tous les types de ressources (y compris RG et abonnements) ; <code>Indexed</code> uniquement les types qui supportent tags et location.</p>"
+        },
+        {
+          "h": "Les effets",
+          "html": "<table><thead><tr><th>Effet</th><th>Comportement</th></tr></thead><tbody><tr><td><strong>Disabled</strong></td><td>Règle désactivée (tests)</td></tr><tr><td><strong>Audit</strong></td><td>Autorise mais signale non-conforme (journal d’activité)</td></tr><tr><td><strong>AuditIfNotExists</strong></td><td>Audit si une ressource liée n’existe pas (ex. VM sans extension)</td></tr><tr><td><strong>Deny</strong></td><td>Bloque la création/modification non conforme</td></tr><tr><td><strong>DenyAction</strong></td><td>Bloque une action précise (ex. DELETE) sur des ressources</td></tr><tr><td><strong>Append</strong></td><td>Ajoute des champs (ex. tag, règle IP) à la création ; ne corrige pas l’existant sans remédiation</td></tr><tr><td><strong>Modify</strong></td><td>Ajoute/met à jour/supprime des tags et propriétés ; remédiable ; nécessite managed identity</td></tr><tr><td><strong>DeployIfNotExists</strong></td><td>Déploie un template si la ressource liée manque ; nécessite managed identity</td></tr></tbody></table>"
+        },
+        {
+          "h": "Ordre d’évaluation",
+          "svg": "<svg viewBox='0 0 700 220' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Ordre d’évaluation des effets : Disabled, Append/Modify, Deny, Audit, puis AuditIfNotExists/DeployIfNotExists'><rect class='box' x='10' y='70' width='110' height='60' rx='8'/><text class='tb tc' x='65' y='96'>1. Disabled</text><text class='ts tc' x='65' y='114'>ignorée</text><rect class='box2 warn' x='150' y='70' width='130' height='60' rx='8'/><text class='tb tc' x='215' y='96'>2. Append /</text><text class='tb tc' x='215' y='112'>Modify</text><rect class='box2 ko' x='310' y='70' width='110' height='60' rx='8'/><text class='tb tc' x='365' y='96'>3. Deny</text><text class='ts tc' x='365' y='114'>bloque</text><rect class='box2 id' x='450' y='70' width='110' height='60' rx='8'/><text class='tb tc' x='505' y='96'>4. Audit</text><text class='ts tc' x='505' y='114'>journalise</text><rect class='box2 ok' x='590' y='60' width='100' height='80' rx='8'/><text class='tb tc' x='640' y='90'>5. AINE /</text><text class='tb tc' x='640' y='106'>DINE</text><text class='ts tc' x='640' y='124'>après création</text><path class='arrow' d='M120 100 L150 100' marker-end='url(#arr)'/><path class='arrow' d='M280 100 L310 100' marker-end='url(#arr)'/><path class='arrow' d='M420 100 L450 100' marker-end='url(#arr)'/><path class='arrow' d='M560 100 L590 100' marker-end='url(#arr)'/><text class='ts' x='10' y='180'>Append/Modify s’exécutent avant Deny : un Modify peut rendre conforme.</text><text class='ts' x='10' y='198'>AuditIfNotExists et DeployIfNotExists évaluent après que la requête a abouti.</text></svg>",
+          "caption": "Ordre : Disabled, puis Append/Modify, puis Deny, puis Audit ; AuditIfNotExists/DeployIfNotExists à la fin."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : <strong>Deny</strong> bloque les nouvelles créations/modifications mais <strong>ne supprime pas</strong> les ressources existantes non conformes : elles apparaissent « Non conforme » jusqu’à correction. <strong>Audit</strong> n’empêche rien. Pour <em>modifier</em> l’existant (ajouter un tag), il faut <em>Modify</em> + une <strong>remediation task</strong>."
+        },
+        {
+          "h": "Conformité et remédiation",
+          "html": "<p>Une affectation est évaluée à la création/modification d’une ressource, lors d’une nouvelle affectation (environ 30 minutes) et par un scan complet <strong>toutes les 24 heures</strong>. À la demande : <code>az policy state trigger-scan</code>. Le rapport est dans Policy → Compliance (pourcentage, ressources non conformes, motif).</p><p><strong>Remédiation</strong> : pour <em>DeployIfNotExists</em> et <em>Modify</em>, l’affectation reçoit une <strong>managed identity</strong> (system-assigned ou user-assigned) à laquelle on donne les rôles nécessaires (ex. Contributor / Tag Contributor) ; la remediation task corrige les ressources existantes. Les nouvelles ressources sont traitées à la création.</p><pre>az policy assignment create --name 'allowed-locations' --policy '&lt;defId&gt;' --scope /subscriptions/&lt;subId&gt; --params '{\"listOfAllowedLocations\":{\"value\":[\"westeurope\",\"francecentral\"]}}'\naz policy remediation create --name fix-tags --policy-assignment '&lt;assignmentId&gt;'</pre>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : DeployIfNotExists/Modify sans managed identity ni rôle suffisant → la remédiation échoue. Une affectation créée par le portail crée l’identité et propose d’attribuer le rôle ; en CLI, il faut <code>--mi-system-assigned</code> et l’attribution du rôle."
+        },
+        {
+          "h": "Trois exemples à connaître",
+          "html": "<ol><li><strong>Allowed locations</strong> (effet Deny) : « les ressources ne peuvent être créées que en West Europe / France Central ». Attention : le RG lui-même est soumis à une politique distincte « Allowed locations for resource groups ».</li><li><strong>Require a tag on resources</strong> (Deny) : refuse toute ressource sans le tag <code>CostCenter</code>. <strong>Inherit a tag from the resource group</strong> (Modify) : copie le tag du RG vers les ressources.</li><li><strong>Allowed virtual machine size SKUs</strong> (Deny) : liste des tailles autorisées, pour maîtriser les coûts.</li></ol>"
+        },
+        {
+          "h": "Policy vs RBAC",
+          "html": "<table><thead><tr><th></th><th>Azure Policy</th><th>Azure RBAC</th></tr></thead><tbody><tr><td>Question</td><td>Que peut-on déployer / quelle config est permise ?</td><td>Qui peut faire quelle opération ?</td></tr><tr><td>Cible</td><td>Ressources</td><td>Principaux de sécurité</td></tr><tr><td>Par défaut</td><td>Tout est autorisé jusqu’à une règle</td><td>Tout est refusé jusqu’à une attribution</td></tr><tr><td>Un Owner est-il bloqué ?</td><td>Oui</td><td>Non, il peut tout</td></tr></tbody></table>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « empêcher TOUT le monde, même les Owners, de créer des VM en dehors de West Europe » → <strong>Azure Policy</strong> (Allowed locations), pas RBAC. « Empêcher Alice de supprimer des VM » → RBAC (retirer le droit)."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : Azure Policy ≈ <em>AWS Config rules</em> + <em>SCP</em> (guardrails préventifs) ; les tag policies d’AWS Organizations ≈ Policy avec Modify/Deny sur les tags. Azure Policy cumule détection (Audit), prévention (Deny) et correction (Modify/DINE)."
+        }
+      ],
+      "awsBridge": "Les SCP d’AWS Organizations limitent ce que les comptes peuvent faire (préventif, par OU) : l’équivalent proche est Azure Policy en Deny sur un management group. AWS Config rules détectent la non-conformité et remédient : Azure Policy fait les deux avec Audit, AuditIfNotExists, DeployIfNotExists. Les Tag policies ≈ Policy « Require a tag » / « Inherit a tag ». Différence piège : une SCP restreint les principaux IAM, Policy Azure restreint les propriétés des ressources (région, SKU, tags) indépendamment de qui agit.",
+      "keyPoints": [
+        "Définition → (initiative) → affectation sur un scope, avec paramètres et exclusions.",
+        "Effets : Audit signale, Deny bloque, Append/Modify ajoutent, DeployIfNotExists déploie.",
+        "Ordre : Disabled, Append/Modify, Deny, Audit, puis AuditIfNotExists/DeployIfNotExists.",
+        "Deny ne touche pas aux ressources existantes : elles deviennent non conformes.",
+        "Évaluation : à la création, ~30 min après affectation, puis toutes les 24 h.",
+        "DeployIfNotExists et Modify nécessitent une managed identity avec les bons rôles pour remédier.",
+        "Policy contrôle le quoi (ressources) ; RBAC contrôle le qui (principaux)."
+      ],
+      "glossary": [
+        {
+          "term": "Policy definition",
+          "def": "Règle if/then évaluée sur les ressources."
+        },
+        {
+          "term": "Initiative",
+          "def": "Ensemble de définitions affecté d’un seul bloc."
+        },
+        {
+          "term": "Assignment",
+          "def": "Application d’une définition/initiative à un scope."
+        },
+        {
+          "term": "notScopes (exclusion)",
+          "def": "Sous-scopes ignorés par l’affectation."
+        },
+        {
+          "term": "Remediation task",
+          "def": "Tâche qui corrige les ressources existantes non conformes."
+        },
+        {
+          "term": "Compliance",
+          "def": "État de conformité des ressources par rapport aux affectations."
+        }
+      ],
+      "lab": {
+        "title": "Gouvernance par Azure Policy (inspiré de LAB_02b)",
+        "goal": "Exiger un tag, hériter ce tag du RG, restreindre les régions et lire la conformité.",
+        "cost": "Gratuit (Azure Policy n’est pas facturé ; ne crée pas de ressources coûteuses)",
+        "steps": [
+          "Portail → Policy → Definitions : cherche « Require a tag and its value on resource groups ». Assigne-la sur l’abonnement avec tag Role = Infra et effet Deny.",
+          "Essaie de créer un RG sans tag : refus. Crée-en un avec le tag Role=Infra : OK.",
+          "Assigne « Inherit a tag from the resource group if missing » (Modify) sur l’abonnement. Crée un storage account dans ce RG, observe le tag hérité (après remédiation si besoin).",
+          "Assigne « Allowed locations » (Deny) : une seule région. Essaie une autre région.",
+          "Policy → Compliance : lis les ressources non conformes et lance une remediation task si applicable."
+        ],
+        "cli": "az policy definition list --query \"[?displayName=='Require a tag and its value on resource groups'].name\" -o tsv\naz policy assignment create --name require-role-tag --display-name 'Require Role tag on RG' --policy <idDefinition> --params '{\"tagName\":{\"value\":\"Role\"},\"tagValue\":{\"value\":\"Infra\"}}'\naz group create -n rg-policy-test -l westeurope\naz policy state list --resource-group rg-policy-test --output table\n# PowerShell\nNew-AzPolicyAssignment -Name 'allowed-loc' -PolicyDefinition $def -PolicyParameterObject @{listOfAllowedLocations=@('westeurope')}",
+        "cleanup": "az policy assignment delete --name require-role-tag\naz policy assignment delete --name allowed-loc\naz group delete -n rg-policy-test --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_02b-Manage_Governance_via_Azure_Policy.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Présentation d’Azure Policy",
+          "u": "https://learn.microsoft.com/fr-fr/azure/governance/policy/overview"
+        },
+        {
+          "t": "Microsoft Learn — Effets de la définition de stratégie",
+          "u": "https://learn.microsoft.com/fr-fr/azure/governance/policy/concepts/effects"
+        },
+        {
+          "t": "Microsoft Learn — Corriger les ressources non conformes",
+          "u": "https://learn.microsoft.com/fr-fr/azure/governance/policy/how-to/remediate-resources"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Que contient une initiative Azure Policy ?",
+          "a": "Un groupe de définitions de politique affectées ensemble."
+        },
+        {
+          "q": "Policy ou RBAC : « qui peut supprimer une VM » ?",
+          "a": "RBAC."
+        },
+        {
+          "q": "Policy ou RBAC : « seules les régions X et Y sont autorisées » ?",
+          "a": "Policy."
+        },
+        {
+          "q": "Effet qui signale sans bloquer ?",
+          "a": "Audit."
+        },
+        {
+          "q": "Effet qui bloque la création non conforme ?",
+          "a": "Deny."
+        },
+        {
+          "q": "Deny supprime-t-il les ressources existantes non conformes ?",
+          "a": "Non, elles restent mais non conformes."
+        },
+        {
+          "q": "Effets qui nécessitent une managed identity pour remédier ?",
+          "a": "DeployIfNotExists et Modify."
+        },
+        {
+          "q": "Fréquence du scan de conformité complet ?",
+          "a": "Toutes les 24 heures."
+        },
+        {
+          "q": "Ordre d’évaluation des effets ?",
+          "a": "Disabled, Append/Modify, Deny, Audit, puis AuditIfNotExists/DeployIfNotExists."
+        },
+        {
+          "q": "Comment exclure un RG d’une affectation ?",
+          "a": "Dans l’affectation, définir une exclusion (notScopes)."
+        },
+        {
+          "q": "Effet pour hériter d’un tag du resource group ?",
+          "a": "Modify (policy « Inherit a tag from the resource group »)."
+        },
+        {
+          "q": "Effet qui empêche une action comme DELETE ?",
+          "a": "DenyAction."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-04-q1",
+          "type": "single",
+          "q": "Contoso veut interdire à tous, y compris aux Owners, de créer des ressources hors de West Europe et France Central. Quelle solution ?",
+          "choices": [
+            "Un rôle personnalisé sans droit de création hors région",
+            "Azure Policy « Allowed locations » avec effet Deny",
+            "Un verrou CanNotDelete",
+            "Une Azure Policy en Audit"
+          ],
+          "answer": 1,
+          "explain": "Policy Deny bloque quel que soit le principal. Un verrou ne limite pas les régions ; Audit ne bloque pas ; RBAC ne cible pas la région."
+        },
+        {
+          "id": "id-04-q2",
+          "type": "single",
+          "q": "Tu veux que tous les nouveaux comptes de stockage reçoivent automatiquement le tag CostCenter du resource group. Quel effet ?",
+          "choices": [
+            "Audit",
+            "Deny",
+            "Modify (Inherit a tag from the resource group)",
+            "Disabled"
+          ],
+          "answer": 2,
+          "explain": "Modify ajoute le tag. Deny bloquerait sans corriger ; Audit signale seulement."
+        },
+        {
+          "id": "id-04-q3",
+          "type": "single",
+          "q": "Une affectation Deny « Allowed locations » vient d’être créée. 30 VM existantes sont en East US. Que se passe-t-il ?",
+          "choices": [
+            "Elles sont supprimées",
+            "Elles sont déplacées",
+            "Elles continuent mais apparaissent non conformes",
+            "Elles sont arrêtées"
+          ],
+          "answer": 2,
+          "explain": "Deny n’agit que sur les créations/modifications ; l’existant devient non conforme."
+        },
+        {
+          "id": "id-04-q4",
+          "type": "single",
+          "q": "Tu dois déployer automatiquement l’agent de supervision sur les VM qui n’en ont pas, y compris les existantes. Quel effet et quelle précaution ?",
+          "choices": [
+            "Audit sans précaution",
+            "DeployIfNotExists avec managed identity et remediation task",
+            "Deny avec exclusion",
+            "Append avec tag"
+          ],
+          "answer": 1,
+          "explain": "DINE déploie la ressource manquante ; l’existant nécessite une remediation task et une identité avec rôle suffisant."
+        },
+        {
+          "id": "id-04-q5",
+          "type": "single",
+          "q": "Pour limiter les coûts, seules les VM Standard_B2s sont permises dans l’abonnement Dev. Quelle policy ?",
+          "choices": [
+            "Allowed virtual machine size SKUs",
+            "Allowed locations",
+            "Require a tag",
+            "Not allowed resource types"
+          ],
+          "answer": 0,
+          "explain": "La policy « Allowed virtual machine size SKUs » filtre les tailles."
+        },
+        {
+          "id": "id-04-q6",
+          "type": "single",
+          "q": "Une policy Deny est affectée au management group Prod, mais une subscription du groupe doit en être dispensée. Que faire ?",
+          "choices": [
+            "Retirer la subscription du MG",
+            "Ajouter une exclusion (notScopes) à l’affectation",
+            "Changer l’effet en Disabled pour tous",
+            "Créer un verrou ReadOnly"
+          ],
+          "answer": 1,
+          "explain": "Une exclusion (notScopes) cible précisément cette subscription ; Disabled affecterait tout le monde."
+        },
+        {
+          "id": "id-04-q7",
+          "type": "single",
+          "q": "Quelle est la différence entre Azure Policy et Azure RBAC ?",
+          "choices": [
+            "Policy gère les accès utilisateurs, RBAC les ressources",
+            "Policy impose des règles sur les ressources, RBAC autorise des actions à des principaux",
+            "Il n’y a pas de différence",
+            "RBAC évalue la conformité"
+          ],
+          "answer": 1,
+          "explain": "Policy = quoi ; RBAC = qui."
+        },
+        {
+          "id": "id-04-q8",
+          "type": "multi",
+          "q": "Quels effets nécessitent une managed identity pour remédier les ressources existantes ? (Choisis 2 réponses)",
+          "choices": [
+            "Modify",
+            "Deny",
+            "DeployIfNotExists",
+            "Audit"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Modify et DINE modifient/déploient ; Deny et Audit ne remédient pas."
+        },
+        {
+          "id": "id-04-q9",
+          "type": "multi",
+          "q": "Quelles affirmations sur l’évaluation de Policy sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Un scan complet a lieu toutes les 24 heures",
+            "Append s’évalue après Deny",
+            "Les ressources sont évaluées à la création ou à la mise à jour",
+            "Les nouvelles affectations s’appliquent instantanément à 100 %"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Append/Modify précèdent Deny. Une nouvelle affectation prend environ 30 minutes."
+        },
+        {
+          "id": "id-04-q10",
+          "type": "yesno",
+          "q": "Contoso utilise des policies sur son management group racine. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Un Owner de subscription peut contourner une policy Deny du MG parent.",
+            "Audit empêche la création de la ressource non conforme.",
+            "Une initiative regroupe plusieurs définitions de policy."
+          ],
+          "answer": [
+            false,
+            false,
+            true
+          ],
+          "explain": "Policy s’applique indépendamment du rôle ; Audit ne bloque pas."
+        }
+      ]
+    },
+    {
+      "id": "id-05",
+      "title": "Verrous, tags et organisation des ressources",
+      "minutes": 30,
+      "hook": "Tu ranges ton bureau : des étiquettes sur les dossiers (tags), un cadenas sur le tiroir des contrats (lock) et des classeurs à plusieurs niveaux (management groups, subscriptions, resource groups). Azure te donne ces trois outils pour garder le contrôle et éviter qu’un collègue (ou toi) ne supprime la production un vendredi soir.",
+      "objectives": [
+        "Poser des verrous CanNotDelete et ReadOnly et connaître leurs effets secondaires",
+        "Utiliser les tags, leurs limites et leur héritage via Policy",
+        "Déplacer des ressources entre RG et abonnements avec leurs contraintes",
+        "Gérer subscriptions et management groups"
+      ],
+      "sections": [
+        {
+          "h": "Resource locks",
+          "html": "<p>Un <strong>lock</strong> protège un scope (subscription, RG ou ressource) contre la suppression ou la modification accidentelle, <strong>quel que soit le rôle RBAC</strong> de l’utilisateur (même Owner).</p><ul><li><strong>CanNotDelete</strong> (« Delete » dans le portail) : lecture et modification autorisées, suppression interdite.</li><li><strong>ReadOnly</strong> : lecture seule uniquement (équivalent à donner Reader à tout le monde sur cette ressource).</li></ul><p>Les verrous sont <strong>hérités</strong> : un verrou sur un RG s’applique à toutes ses ressources, y compris celles ajoutées plus tard. Le plus restrictif l’emporte.</p><pre>az lock create --name no-delete --lock-type CanNotDelete --resource-group rg-prod\naz lock list --resource-group rg-prod --output table\nNew-AzResourceLock -LockName no-delete -LockLevel CanNotDelete -ResourceGroupName rg-prod -Force</pre>"
+        },
+        {
+          "h": "Schéma : un verrou hérité ne se contourne pas par RBAC",
+          "svg": "<svg viewBox='0 0 700 270' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Verrou sur un RG hérité par les ressources, bloque même un Owner'><rect class='box2 warn' x='20' y='20' width='330' height='230' rx='10'/><text class='tb' x='36' y='46'>RG rg-prod</text><text class='ts' x='36' y='64'>Verrou : CanNotDelete</text><rect class='box' x='36' y='80' width='298' height='44' rx='6'/><text class='t' x='48' y='107'>VM vm-web (verrou hérité)</text><rect class='box' x='36' y='136' width='298' height='44' rx='6'/><text class='t' x='48' y='163'>Storage st-data (verrou hérité)</text><rect class='box' x='36' y='192' width='298' height='44' rx='6'/><text class='t' x='48' y='219'>Nouvelle ressource (hérité aussi)</text><rect class='box2 id' x='420' y='30' width='260' height='60' rx='8'/><text class='tb' x='434' y='56'>Alice : Owner</text><text class='ts' x='434' y='76'>veut supprimer vm-web</text><path class='arrow' d='M420 70 L350 100' marker-end='url(#arr)'/><rect class='box2 ko' x='420' y='130' width='260' height='60' rx='8'/><text class='tb' x='434' y='156'>Refusé par le verrou</text><text class='ts' x='434' y='176'>retirer d’abord le lock</text><rect class='box2 ok' x='420' y='210' width='260' height='40' rx='8'/><text class='ts' x='434' y='235'>Lecture / modification : autorisées</text></svg>",
+          "caption": "Le verrou s’applique à tous ; pour supprimer, il faut d’abord retirer le verrou."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : un verrou <strong>ReadOnly</strong> a des effets surprenants. Sur un <em>storage account</em>, <em>List keys</em> est une opération POST : elle est bloquée ; le portail ne peut plus afficher les clés ni les blobs via la clé (utiliser Entra ou un SAS déjà généré). Sur un <em>App Service</em>, ReadOnly bloque aussi certaines opérations du portail. Sur un <em>resource group</em>, ReadOnly empêche d’y créer ou modifier des ressources, et de démarrer/arrêter une VM (opérations POST). Retiens : ReadOnly peut casser des opérations qui semblent de la « lecture »."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : pour gérer (créer/supprimer) un verrou, il faut les permissions <code>Microsoft.Authorization/locks/*</code>, que seuls <strong>Owner</strong> et <strong>User Access Administrator</strong> ont parmi les rôles intégrés. Contributor ne peut pas poser ni retirer de verrou."
+        },
+        {
+          "h": "Tags",
+          "html": "<p>Un <strong>tag</strong> est une paire nom/valeur (<code>CostCenter : 1042</code>, <code>Env : prod</code>) pour classer, facturer et automatiser.</p><ul><li>Jusqu’à <strong>50 tags</strong> par ressource, RG ou subscription ; nom jusqu’à 512 caractères (128 pour les storage accounts), valeur jusqu’à 256.</li><li>Les tags <strong>ne sont pas hérités</strong> par défaut : un tag sur le RG n’apparaît pas sur ses ressources. Pour hériter : policy <em>Inherit a tag from the resource group</em> (Modify) ; pour imposer : <em>Require a tag</em> (Deny).</li><li>Les tags ne sont pas toujours supportés par toutes les ressources, et une ressource déplacée garde ses tags.</li><li>Pour la refacturation (showback/chargeback), Cost Management peut filtrer et regrouper par tag.</li></ul><pre>az tag create --resource-id /subscriptions/&lt;subId&gt;/resourceGroups/rg-prod --tags Env=prod CostCenter=1042\naz resource list --tag Env=prod --output table\nUpdate-AzTag -ResourceId $id -Tag @{Env='prod'} -Operation Merge</pre>"
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : <em>Merge</em> ajoute des tags, <em>Replace</em> remplace tous les tags, <em>Delete</em> en supprime. Et rappelle-toi : un tag sur le RG ne se propage pas aux ressources, et un tag sur un RG n’affecte pas les coûts des ressources dedans sans policy ou regroupement."
+        },
+        {
+          "h": "Déplacer des ressources",
+          "html": "<p>Portail : RG → sélectionner les ressources → <em>Move</em> → Move to another resource group / subscription / region. CLI : <code>az resource move</code> ; PowerShell : <code>Move-AzResource</code>.</p><ul><li>L’ID de la ressource change (nouveau RG/subscription), <strong>pas la région</strong> : un déménagement de région est une opération différente (Azure Resource Mover, ou recréation).</li><li>Pendant le déplacement, <strong>le RG source et le RG cible sont verrouillés</strong> : écriture/suppression impossibles, lecture possible.</li><li>Toutes les ressources ne sont pas déplaçables (vérifier le tableau « Move support » ; certaines ont des dépendances, ex. VM et disques, App Service plan et apps).</li><li>Le déplacement valide d’abord (<em>Validate</em>). La destination doit être dans le même tenant (pour changer de tenant, c’est un transfert).</li><li>Rôles RBAC attribués à la ressource sont conservés mais <strong>les attributions héritées de l’ancien scope sont perdues</strong> ; les managed identities peuvent nécessiter une réaffectation après un déplacement vers une autre subscription.</li><li>Il faut les droits <code>Microsoft.Resources/subscriptions/resourceGroups/moveResources/action</code> sur la source et <code>write</code> sur la cible.</li></ul>"
+        },
+        {
+          "h": "Schéma : déplacer une ressource",
+          "svg": "<svg viewBox='0 0 700 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Déplacement d’une ressource entre deux RG, région inchangée'><rect class='box' x='20' y='30' width='240' height='190' rx='10'/><text class='tb' x='36' y='56'>RG source</text><text class='ts' x='36' y='74'>rg-dev (West Europe)</text><rect class='box2 cp' x='36' y='92' width='208' height='44' rx='6'/><text class='t' x='48' y='119'>VM + disque</text><rect class='box' x='440' y='30' width='240' height='190' rx='10'/><text class='tb' x='456' y='56'>RG cible</text><text class='ts' x='456' y='74'>rg-prod (France Central)</text><rect class='box2 cp' x='456' y='92' width='208' height='44' rx='6'/><text class='t' x='468' y='119'>VM + disque</text><path class='arrow' d='M260 114 L440 114' marker-end='url(#arr)'/><text class='ts tc' x='350' y='100'>Move</text><text class='ts' x='20' y='245'>Pendant le déplacement : les deux RG sont verrouillés en écriture.</text><text class='ts' x='260' y='150'>La région de la VM reste</text><text class='ts' x='260' y='168'>West Europe.</text></svg>",
+          "caption": "Move change le RG (ou la subscription), jamais la région ; les deux RG sont temporairement verrouillés."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « déplacer une VM de West Europe vers North Europe » n’est <strong>pas</strong> un Move de RG. Il faut Azure Resource Mover ou recréer la VM (ex. depuis une capture de disque)."
+        },
+        {
+          "h": "Gérer subscriptions et management groups",
+          "html": "<p>Rappel de la hiérarchie : tenant → <strong>management groups</strong> (jusqu’à 6 niveaux hors racine, 10 000 MG par tenant) → <strong>subscriptions</strong> → resource groups → ressources. Chaque subscription a un seul parent MG ; un MG peut avoir un seul parent.</p><ul><li>Création d’un MG : portail → Management groups → Create. Le MG racine (Tenant Root Group) porte l’ID du tenant.</li><li>Déplacer une subscription dans un MG : droit d’écriture sur la subscription et sur le MG cible (Owner / Management Group Contributor).</li><li>Policy et RBAC s’appliquent par héritage depuis les MG.</li><li>Les subscriptions peuvent être renommées, <em>désactivées</em> (Disabled / Cancel), transférées de propriété (billing ownership) ; un abonnement annulé garde les données un temps puis est supprimé.</li></ul><pre>az account management-group create --name mg-prod --display-name 'Production'\naz account management-group subscription add --name mg-prod --subscription &lt;subId&gt;\nNew-AzManagementGroup -GroupName mg-prod -DisplayName Production</pre>"
+        },
+        {
+          "callout": "tip",
+          "html": "Astuce : par défaut les nouvelles subscriptions tombent dans le Tenant Root Group, ce qui n’est pas idéal. Prévois un MG « Landing zones » comme MG par défaut (Settings des management groups)."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : les management groups ≈ <em>AWS Organizations</em> (OU) ; les subscriptions ≈ comptes AWS ; les locks n’ont pas d’équivalent exact (on s’en approche avec la termination protection EC2/CloudFormation stack policies) ; les tags Azure ≈ tags AWS, mais sans héritage natif et gérés via Policy ≈ Tag policies."
+        }
+      ],
+      "awsBridge": "Les verrous Azure s’imposent à tous les rôles, comme une terminaison protégée sur EC2 ou des stack policies CloudFormation, mais avec héritage hiérarchique. Les management groups d’Azure correspondent à AWS Organizations (OU) ; les subscriptions aux comptes AWS. Les tags sont les mêmes qu’en AWS, mais l’héritage RG → ressource ne se fait pas tout seul (Policy ≈ Tag policies). Déplacer une ressource entre RG n’a pas d’équivalent direct dans AWS (changer de compte oblige à recréer ou partager).",
+      "keyPoints": [
+        "CanNotDelete autorise lecture et modification ; ReadOnly bloque tout changement, même les opérations POST.",
+        "Les verrous s’héritent et s’imposent aux Owners ; il faut Owner ou User Access Administrator pour les gérer.",
+        "ReadOnly sur un storage account empêche de lister les clés ; sur un RG empêche créations et modifications.",
+        "Tags : max 50 par ressource, non hérités par défaut, héritage et obligation via Azure Policy.",
+        "Move : même région, RG source et cible verrouillés pendant l’opération, ressources non toutes déplaçables.",
+        "Management groups : hiérarchie jusqu’à 6 niveaux ; héritage de Policy et RBAC."
+      ],
+      "glossary": [
+        {
+          "term": "Resource lock",
+          "def": "Verrou empêchant la suppression (CanNotDelete) ou toute modification (ReadOnly)."
+        },
+        {
+          "term": "Tag",
+          "def": "Paire nom/valeur de métadonnée sur une ressource, un RG ou une subscription."
+        },
+        {
+          "term": "Management group",
+          "def": "Conteneur de subscriptions pour appliquer policies et rôles à grande échelle."
+        },
+        {
+          "term": "Azure Resource Mover",
+          "def": "Service pour changer une ressource de région."
+        },
+        {
+          "term": "Tenant Root Group",
+          "def": "Management group racine d’un tenant."
+        }
+      ],
+      "lab": {
+        "title": "Verrous, tags et déplacement de ressources",
+        "goal": "Poser un verrou, observer ses effets, tagger et déplacer une ressource.",
+        "cost": "Gratuit à ~0,05 € (un storage account vide, supprimé dans l’heure)",
+        "steps": [
+          "Crée deux RG : rg-lock-a et rg-lock-b (même région) avec le tag Env=lab.",
+          "Dans rg-lock-a, crée un storage account (LRS Standard).",
+          "Ajoute un verrou CanNotDelete sur rg-lock-a, essaie de supprimer le storage account : refus.",
+          "Remplace par ReadOnly sur le storage account : ouvre Access keys et constate l’échec.",
+          "Retire les verrous, déplace le storage account vers rg-lock-b (Move → Resource group).",
+          "Vérifie que le tag du RG n’a pas été copié sur la ressource."
+        ],
+        "cli": "az group create -n rg-lock-a -l westeurope --tags Env=lab\naz group create -n rg-lock-b -l westeurope\naz storage account create -n stlock$RANDOM -g rg-lock-a -l westeurope --sku Standard_LRS\naz lock create -n nodel --lock-type CanNotDelete -g rg-lock-a\naz lock delete -n nodel -g rg-lock-a\nSA=$(az storage account list -g rg-lock-a --query [0].id -o tsv)\naz resource move --destination-group rg-lock-b --ids $SA\n# PowerShell\nNew-AzResourceLock -LockName ro -LockLevel ReadOnly -ResourceGroupName rg-lock-a -Force",
+        "cleanup": "az lock delete -n nodel -g rg-lock-a  # si encore présent\naz group delete -n rg-lock-a --yes --no-wait\naz group delete -n rg-lock-b --yes --no-wait",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_02a_Manage_Subscriptions_and_RBAC_Entra.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Verrouiller les ressources",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/management/lock-resources"
+        },
+        {
+          "t": "Microsoft Learn — Utiliser des étiquettes pour organiser les ressources",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/management/tag-resources"
+        },
+        {
+          "t": "Microsoft Learn — Déplacer des ressources vers un nouveau groupe ou abonnement",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-resource-manager/management/move-resource-group-and-subscription"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Deux types de verrous ?",
+          "a": "CanNotDelete et ReadOnly."
+        },
+        {
+          "q": "Un Owner peut-il supprimer une ressource verrouillée CanNotDelete ?",
+          "a": "Non, il doit d’abord retirer le verrou."
+        },
+        {
+          "q": "Qui peut gérer les verrous ?",
+          "a": "Owner et User Access Administrator."
+        },
+        {
+          "q": "Effet d’un ReadOnly sur un storage account ?",
+          "a": "List keys bloqué ; clés inaccessibles dans le portail."
+        },
+        {
+          "q": "Les verrous sont-ils hérités ?",
+          "a": "Oui, du RG ou de la subscription vers les ressources."
+        },
+        {
+          "q": "Nombre maximal de tags par ressource ?",
+          "a": "50."
+        },
+        {
+          "q": "Un tag de RG est-il hérité par les ressources ?",
+          "a": "Non, sauf avec une Azure Policy Modify."
+        },
+        {
+          "q": "Un Move de ressource change-t-il la région ?",
+          "a": "Non."
+        },
+        {
+          "q": "Que se passe-t-il pour les RG source et cible pendant un Move ?",
+          "a": "Ils sont verrouillés (pas d’écriture/suppression)."
+        },
+        {
+          "q": "Outil pour changer une ressource de région ?",
+          "a": "Azure Resource Mover."
+        },
+        {
+          "q": "Niveaux maximum de management groups sous la racine ?",
+          "a": "6 niveaux."
+        },
+        {
+          "q": "Opération de tag qui remplace tous les tags ?",
+          "a": "Replace."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-05-q1",
+          "type": "single",
+          "q": "Contoso veut empêcher la suppression accidentelle de toutes les ressources du RG rg-prod, tout en laissant les équipes les modifier. Que fais-tu ?",
+          "choices": [
+            "Verrou ReadOnly sur le RG",
+            "Verrou CanNotDelete sur le RG",
+            "Retirer Contributor",
+            "Azure Policy en Audit"
+          ],
+          "answer": 1,
+          "explain": "CanNotDelete autorise lecture et modification. ReadOnly bloquerait les modifications."
+        },
+        {
+          "id": "id-05-q2",
+          "type": "single",
+          "q": "Un verrou ReadOnly est posé sur un storage account. Un administrateur (Owner) ne peut plus afficher les access keys. Pourquoi ?",
+          "choices": [
+            "Il n’a plus le rôle",
+            "List keys est une opération POST bloquée par ReadOnly",
+            "Le compte est désactivé",
+            "Les clés ont expiré"
+          ],
+          "answer": 1,
+          "explain": "ReadOnly bloque les actions qui ne sont pas des GET purs."
+        },
+        {
+          "id": "id-05-q3",
+          "type": "single",
+          "q": "Alice est Contributor sur rg-prod, qui contient un verrou CanNotDelete. Elle veut supprimer le verrou et n’y arrive pas. Quel rôle minimal lui donner ?",
+          "choices": [
+            "Reader",
+            "User Access Administrator",
+            "Virtual Machine Contributor",
+            "Network Contributor"
+          ],
+          "answer": 1,
+          "explain": "Seuls Owner et User Access Administrator peuvent gérer les verrous ; UAA est le plus restreint."
+        },
+        {
+          "id": "id-05-q4",
+          "type": "single",
+          "q": "Tu tagges le RG rg-app avec Env=prod. Les VM du RG n’ont pas de tag Env. Pourquoi ?",
+          "choices": [
+            "Le tag est invalide",
+            "Les tags ne sont pas hérités par défaut",
+            "Il faut redémarrer les VM",
+            "Le tag est limité à 50 caractères"
+          ],
+          "answer": 1,
+          "explain": "Il faut une Azure Policy (Inherit a tag from the resource group) pour propager."
+        },
+        {
+          "id": "id-05-q5",
+          "type": "single",
+          "q": "Tu déplaces un storage account de rg-a vers rg-b. Que devient sa région ?",
+          "choices": [
+            "Elle change avec le RG",
+            "Elle reste identique",
+            "Elle devient celle de rg-b",
+            "Elle est supprimée"
+          ],
+          "answer": 1,
+          "explain": "Move ne change jamais la région d’une ressource."
+        },
+        {
+          "id": "id-05-q6",
+          "type": "single",
+          "q": "Pendant un déplacement de ressources, quel est l’état des RG source et cible ?",
+          "choices": [
+            "Supprimés",
+            "Verrouillés en écriture",
+            "Verrouillés en lecture",
+            "Inaccessibles"
+          ],
+          "answer": 1,
+          "explain": "Les deux RG sont verrouillés (ni écriture ni suppression) jusqu’à la fin ; la lecture reste possible."
+        },
+        {
+          "id": "id-05-q7",
+          "type": "single",
+          "q": "Une VM doit passer de North Europe à West Europe. Quelle approche ?",
+          "choices": [
+            "Move vers un RG de West Europe",
+            "Azure Resource Mover",
+            "Changer le tag location",
+            "Créer un verrou"
+          ],
+          "answer": 1,
+          "explain": "Un changement de région requiert Resource Mover ou recréation, pas un Move de RG."
+        },
+        {
+          "id": "id-05-q8",
+          "type": "multi",
+          "q": "Quelles affirmations sur les verrous sont exactes ? (Choisis 2 réponses)",
+          "choices": [
+            "Les verrous sont hérités par les ressources enfants",
+            "Un Owner peut supprimer une ressource verrouillée sans retirer le verrou",
+            "CanNotDelete autorise les modifications",
+            "Les verrous remplacent RBAC"
+          ],
+          "answer": [
+            0,
+            2
+          ],
+          "explain": "Un Owner doit d’abord retirer le verrou. Les verrous complètent RBAC, ils ne le remplacent pas."
+        },
+        {
+          "id": "id-05-q9",
+          "type": "multi",
+          "q": "Quelles opérations Azure Policy permettent de gérer les tags ? (Choisis 2 réponses)",
+          "choices": [
+            "Require a tag (Deny)",
+            "Inherit a tag from the resource group (Modify)",
+            "Lock a tag (ReadOnly)",
+            "Tag Move (Append)"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Les deux politiques existent en intégré ; les deux autres n’existent pas."
+        },
+        {
+          "id": "id-05-q10",
+          "type": "yesno",
+          "q": "Contoso gère ses ressources avec locks et tags. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Une ressource peut avoir jusqu’à 50 tags.",
+            "Un verrou ReadOnly posé sur un RG empêche de créer une nouvelle ressource dans ce RG.",
+            "Un tag posé sur un RG est automatiquement appliqué aux ressources."
+          ],
+          "answer": [
+            true,
+            true,
+            false
+          ],
+          "explain": "Le tag n’est pas hérité sans policy."
+        }
+      ]
+    },
+    {
+      "id": "id-06",
+      "title": "Gérer les coûts",
+      "minutes": 25,
+      "hook": "Le cloud, c’est un compteur d’électricité qui tourne en permanence : si tu laisses une lumière allumée, tu paies. Cost Management est ton tableau de bord de consommation, les budgets sont l’alarme « tu as dépensé 80 % du forfait », et les réservations sont les forfaits annuels moins chers. Mais attention : l’alarme ne coupe pas le courant.",
+      "objectives": [
+        "Lire l’analyse des coûts et regrouper par tag, RG ou service",
+        "Créer budgets et alertes avec action groups (sans arrêt automatique)",
+        "Exploiter Azure Advisor pour réduire les coûts",
+        "Distinguer réservations, savings plans et Azure Hybrid Benefit",
+        "Utiliser la calculatrice de prix et l’outil TCO"
+      ],
+      "sections": [
+        {
+          "h": "Cost Management + Billing",
+          "html": "<p><strong>Microsoft Cost Management</strong> (dans le portail : Cost Management + Billing) regroupe :</p><ul><li><strong>Cost analysis</strong> : coûts réels et prévisions, regroupés par service, resource group, location, <em>tag</em>, avec filtres et vues enregistrées. Disponible aux scopes management group, subscription, resource group et billing.</li><li><strong>Budgets</strong> : seuil de dépense par période (mensuel, trimestriel, annuel) sur un scope.</li><li><strong>Alertes</strong> : budget, anomalies, crédit, coût prévu.</li><li><strong>Exports</strong> : envoi planifié des données vers un storage account.</li><li><strong>Billing</strong> : factures, modes de paiement, comptes de facturation (Enterprise Agreement, Microsoft Customer Agreement…).</li></ul><p>Pour voir les coûts il faut un rôle RBAC adapté : <strong>Cost Management Reader</strong> (lecture), <strong>Cost Management Contributor</strong> (créer budgets/exports), Reader/Contributor/Owner voient aussi les coûts.</p>"
+        },
+        {
+          "h": "Schéma : budget et alerte",
+          "svg": "<svg viewBox='0 0 700 270' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Budget avec seuils 80 pourcent et 100 pourcent qui déclenchent des alertes et un action group'><rect class='box' x='20' y='30' width='150' height='70' rx='8'/><text class='tb tc' x='95' y='58'>Budget</text><text class='ts tc' x='95' y='78'>1 000 € / mois</text><rect class='box2 warn' x='230' y='20' width='170' height='50' rx='8'/><text class='tb tc' x='315' y='42'>Seuil 80 %</text><text class='ts tc' x='315' y='60'>coût réel ou prévu</text><rect class='box2 ko' x='230' y='90' width='170' height='50' rx='8'/><text class='tb tc' x='315' y='112'>Seuil 100 %</text><text class='ts tc' x='315' y='130'>dépassement</text><path class='arrow' d='M170 55 L230 45' marker-end='url(#arr)'/><path class='arrow' d='M170 75 L230 115' marker-end='url(#arr)'/><rect class='box2 id' x='460' y='50' width='220' height='70' rx='8'/><text class='tb tc' x='570' y='76'>Action group</text><text class='ts tc' x='570' y='96'>e-mail, SMS, webhook,</text><text class='ts tc' x='570' y='110'>Logic App, Automation</text><path class='arrow' d='M400 45 L460 75' marker-end='url(#arr)'/><path class='arrow' d='M400 115 L460 95' marker-end='url(#arr)'/><rect class='box2 ko' x='20' y='170' width='660' height='80' rx='8'/><text class='tb' x='36' y='196'>Un budget n’arrête RIEN par lui-même.</text><text class='ts' x='36' y='218'>Pour agir (arrêter des VM, désallouer), l’action group lance un runbook / Logic App / Function.</text><text class='ts' x='36' y='236'>Les alertes de budget sont évaluées environ toutes les 24 heures (données avec latence).</text></svg>",
+          "caption": "Les alertes notifient ; seule une automatisation que tu écris peut arrêter des ressources."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : « dès que le budget est atteint, les ressources sont arrêtées automatiquement » est <strong>faux</strong>. Un budget envoie des alertes (e-mail, ou via action group : webhook, Logic App, runbook). Les coûts mesurés ont un décalage : l’alerte peut arriver avec retard. Un budget est aussi un <em>suivi</em>, pas un plafond ; pour un plafond dur, le compte est un abonnement avec crédit (offre Free/Visual Studio) qui désactive l’abonnement à épuisement du crédit (spending limit)."
+        },
+        {
+          "h": "Créer un budget",
+          "html": "<ol><li>Cost Management → Budgets → Add.</li><li>Choisis le scope (subscription, RG, MG), la période (mensuel…), la date de début/fin, le montant, des filtres (tags, service).</li><li>Définis jusqu’à 5 conditions d’alerte (% du budget, <em>Actual</em> ou <em>Forecasted</em>).</li><li>Destinataires e-mail et <strong>action group</strong> optionnel.</li></ol><pre>az consumption budget create --budget-name bud-prod --amount 1000 --category cost --time-grain monthly --start-date 2026-12-01 --end-date 2027-12-01 --resource-group rg-prod\nNew-AzConsumptionBudget -Name bud-prod -Amount 1000 -Category Cost -TimeGrain Monthly -StartDate 2026-12-01 -EndDate 2027-12-01</pre>"
+        },
+        {
+          "h": "Azure Advisor",
+          "html": "<p><strong>Azure Advisor</strong> analyse ta configuration et émet des recommandations dans 5 catégories : <em>Cost</em>, <em>Security</em>, <em>Reliability</em>, <em>Operational excellence</em>, <em>Performance</em>. Côté coûts : redimensionner ou arrêter des VM sous-utilisées (CPU faible), supprimer des disques/IP publiques non attachés, acheter des réservations. On peut configurer des alertes Advisor, des seuils de CPU et exporter. Advisor n’applique rien lui-même.</p>"
+        },
+        {
+          "h": "Réservations, savings plans et Hybrid Benefit",
+          "html": "<table><thead><tr><th>Levier</th><th>Principe</th><th>Remise</th></tr></thead><tbody><tr><td><strong>Reserved Instances</strong></td><td>Engagement 1 ou 3 ans sur un type de ressource (VM, SQL, storage…), région/taille précises (avec flexibilité de taille)</td><td>Jusqu’à ~72 % vs pay-as-you-go (selon ressource)</td></tr><tr><td><strong>Savings plan for compute</strong></td><td>Engagement 1 ou 3 ans sur un montant horaire en $, appliqué à plusieurs services compute (VM, App Service, Functions Premium, conteneurs…)</td><td>Remise sur l’usage dans la limite de l’engagement, plus flexible</td></tr><tr><td><strong>Azure Hybrid Benefit</strong></td><td>Réutiliser tes licences Windows Server / SQL Server avec Software Assurance (ou abonnements équivalents) ; aussi SUSE/RHEL</td><td>Supprime le coût de licence dans le tarif VM</td></tr><tr><td><strong>Spot VMs</strong></td><td>Capacité excédentaire, éviction possible</td><td>Très fort rabais, charges tolérantes</td></tr><tr><td><strong>Dev/Test pricing</strong></td><td>Tarifs réduits pour abonnements Dev/Test</td><td>Sans licence Windows</td></tr></tbody></table>"
+        },
+        {
+          "h": "Schéma : choisir le bon levier",
+          "svg": "<svg viewBox='0 0 700 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Choix entre réservation, savings plan, hybrid benefit et pay as you go'><rect class='box2 id' x='260' y='10' width='180' height='46' rx='8'/><text class='tb tc' x='350' y='38'>Charge stable ?</text><rect class='box2 ok' x='20' y='110' width='190' height='60' rx='8'/><text class='tb tc' x='115' y='134'>Même ressource</text><text class='ts tc' x='115' y='152'>1-3 ans : Reservation</text><rect class='box2 ok' x='255' y='110' width='190' height='60' rx='8'/><text class='tb tc' x='350' y='134'>Compute varié</text><text class='ts tc' x='350' y='152'>Savings plan</text><rect class='box2 warn' x='490' y='110' width='190' height='60' rx='8'/><text class='tb tc' x='585' y='134'>Charge variable</text><text class='ts tc' x='585' y='152'>Pay-as-you-go / Spot</text><path class='arrow' d='M300 56 L130 110' marker-end='url(#arr)'/><path class='arrow' d='M350 56 L350 110' marker-end='url(#arr)'/><path class='arrow' d='M400 56 L570 110' marker-end='url(#arr)'/><rect class='box' x='20' y='195' width='660' height='40' rx='8'/><text class='ts' x='36' y='220'>Cumulable avec Azure Hybrid Benefit si tu as des licences Windows/SQL avec Software Assurance.</text></svg>",
+          "caption": "Réservation : engagement précis ; savings plan : engagement flexible ; Hybrid Benefit : tes licences existantes."
+        },
+        {
+          "callout": "trap",
+          "html": "Piège d’examen : on te demande « la solution la <strong>MOINS coûteuse</strong> pour des VM Windows Server qui tournent 24/7 pendant 3 ans, avec des licences Windows Server avec Software Assurance » → <strong>Reserved Instances 3 ans + Azure Hybrid Benefit</strong>. Une réservation ne s’applique pas à des VM qui tournent peu ; une VM arrêtée mais non désallouée est facturée (mets-la en <em>Stopped (deallocated)</em>)."
+        },
+        {
+          "h": "Calculatrice de prix, TCO et tags",
+          "html": "<ul><li><strong>Azure Pricing Calculator</strong> : estime le coût d’une architecture avant de la déployer (VM, stockage, réseau, support).</li><li><strong>Total Cost of Ownership (TCO) calculator</strong> : compare un datacenter on-premises à Azure sur 3-5 ans (matériel, électricité, personnel).</li><li><strong>Tags</strong> : étiqueter par CostCenter, projet, environnement ; Cost analysis regroupe par tag pour la refacturation (chargeback) interne. Les coûts sans tag restent « non étiquetés » ; combine avec Policy « Require a tag ».</li><li>Les coûts réseau sortants (egress) et le stockage s’ajoutent ; pense aux disques non attachés et aux IP publiques inactives.</li></ul>"
+        },
+        {
+          "callout": "tip",
+          "html": "Astuce : mets toujours un budget par abonnement + alerte à 80 % et 100 % sur le coût <em>prévu</em> (forecast) pour être prévenu avant le dépassement."
+        },
+        {
+          "callout": "aws",
+          "html": "Côté AWS : Cost Management ≈ <em>Cost Explorer</em> + <em>AWS Budgets</em> (qui peut déclencher des actions) ; Advisor ≈ <em>Trusted Advisor</em> / Compute Optimizer ; Reservations/Savings plans ≈ mêmes noms chez AWS ; Hybrid Benefit ≈ BYOL (bring your own license) ; TCO ≈ AWS TCO Calculator."
+        }
+      ],
+      "awsBridge": "AWS Cost Explorer ≈ Cost analysis ; AWS Budgets ≈ Budgets (notifications, avec actions automatiques optionnelles) ; Trusted Advisor ≈ Azure Advisor ; Reserved Instances et Savings Plans existent des deux côtés avec la même logique ; Azure Hybrid Benefit ≈ BYOL, particulièrement rentable avec Windows Server et SQL Server. Différence : un Azure budget n’arrête jamais de ressources tout seul, il faut brancher un action group sur une automatisation.",
+      "keyPoints": [
+        "Cost analysis : coûts réels/prévus regroupés par service, RG, location, tag.",
+        "Un budget alerte (e-mail, action group) mais n’arrête aucune ressource.",
+        "Azure Advisor recommande (5 catégories dont Cost) mais n’applique rien.",
+        "Réservation (1/3 ans, ressource précise) vs savings plan (engagement horaire flexible).",
+        "Azure Hybrid Benefit : réutiliser licences Windows Server / SQL Server avec Software Assurance.",
+        "Calculatrice de prix = estimer ; TCO = comparer on-premises vs Azure.",
+        "Tags + Cost analysis = refacturation interne."
+      ],
+      "glossary": [
+        {
+          "term": "Budget",
+          "def": "Seuil de dépense par période avec alertes, sans coupure automatique."
+        },
+        {
+          "term": "Action group",
+          "def": "Ensemble de notifications/actions (e-mail, SMS, webhook, runbook) déclenchées par une alerte."
+        },
+        {
+          "term": "Reserved Instance",
+          "def": "Engagement de 1 ou 3 ans sur une ressource pour une remise."
+        },
+        {
+          "term": "Savings plan",
+          "def": "Engagement horaire en monnaie sur plusieurs services compute."
+        },
+        {
+          "term": "Azure Hybrid Benefit",
+          "def": "Remise via licences existantes avec Software Assurance."
+        },
+        {
+          "term": "TCO calculator",
+          "def": "Outil de comparaison de coût on-premises vs Azure."
+        }
+      ],
+      "lab": {
+        "title": "Budget, alerte et analyse des coûts",
+        "goal": "Créer un budget avec alerte, analyser les coûts par tag et consulter Advisor.",
+        "cost": "Gratuit (aucune ressource à créer)",
+        "steps": [
+          "Portail → Cost Management + Billing → Cost Management → Cost analysis : regroupe par Resource group puis par Tag.",
+          "Budgets → Add : nom bud-lab, montant 20 €, mensuel ; alertes 80 % (Actual) et 100 % (Forecasted).",
+          "Action group : crée ag-cost avec une notification e-mail et rattache-le à l’alerte.",
+          "Ouvre Azure Advisor → Cost : lis les recommandations ; ouvre le filtre par abonnement.",
+          "Ouvre la calculatrice de prix Azure : estime 2 VM D2s v3 24/7 avec et sans réservation 3 ans, puis active Hybrid Benefit."
+        ],
+        "cli": "az consumption budget create --budget-name bud-lab --amount 20 --category cost --time-grain monthly --start-date 2026-12-01 --end-date 2027-12-01\naz monitor action-group create -g rg-lab -n ag-cost --action email admin you@contoso.com\naz advisor recommendation list --category Cost --output table\n# PowerShell\nGet-AzConsumptionUsageDetail -StartDate 2026-11-01 -EndDate 2026-11-28 | Select-Object -First 5",
+        "cleanup": "az consumption budget delete --budget-name bud-lab ; supprime l’action group ag-cost.",
+        "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_02a_Manage_Subscriptions_and_RBAC_Entra.html"
+      },
+      "links": [
+        {
+          "t": "Microsoft Learn — Qu’est-ce que Microsoft Cost Management ?",
+          "u": "https://learn.microsoft.com/fr-fr/azure/cost-management-billing/costs/overview-cost-management"
+        },
+        {
+          "t": "Microsoft Learn — Créer et gérer des budgets",
+          "u": "https://learn.microsoft.com/fr-fr/azure/cost-management-billing/costs/tutorial-acm-create-budgets"
+        },
+        {
+          "t": "Microsoft Learn — Azure Hybrid Benefit",
+          "u": "https://learn.microsoft.com/fr-fr/azure/azure-sql/azure-hybrid-benefit"
+        }
+      ],
+      "flashcards": [
+        {
+          "q": "Un budget Azure arrête-t-il les ressources ?",
+          "a": "Non, il envoie seulement des alertes."
+        },
+        {
+          "q": "Comment automatiser une action à l’alerte de budget ?",
+          "a": "Action group (webhook, Logic App, runbook, Function)."
+        },
+        {
+          "q": "Outil pour regrouper les coûts par tag ?",
+          "a": "Cost analysis."
+        },
+        {
+          "q": "Rôle pour créer des budgets ?",
+          "a": "Cost Management Contributor."
+        },
+        {
+          "q": "Rôle lecture seule des coûts ?",
+          "a": "Cost Management Reader."
+        },
+        {
+          "q": "Quels services Advisor recommande-t-il côté coûts ?",
+          "a": "Redimensionner/arrêter VM sous-utilisées, supprimer ressources inutilisées, réservations."
+        },
+        {
+          "q": "Durées des réservations ?",
+          "a": "1 ou 3 ans."
+        },
+        {
+          "q": "Différence réservation / savings plan ?",
+          "a": "Réservation = ressource précise ; savings plan = montant horaire flexible multi-services compute."
+        },
+        {
+          "q": "Azure Hybrid Benefit : prérequis ?",
+          "a": "Licences Windows Server/SQL Server avec Software Assurance ou abonnements."
+        },
+        {
+          "q": "Outil pour comparer on-premises et Azure ?",
+          "a": "TCO calculator."
+        },
+        {
+          "q": "Outil pour estimer le coût d’une architecture ?",
+          "a": "Pricing calculator."
+        },
+        {
+          "q": "VM arrêtée mais non désallouée : facturée ?",
+          "a": "Oui (le calcul), il faut désallouer."
+        }
+      ],
+      "quiz": [
+        {
+          "id": "id-06-q1",
+          "type": "single",
+          "q": "Tu crées un budget mensuel de 1000 € avec alerte à 100 %. Que se passe-t-il quand le budget est dépassé ?",
+          "choices": [
+            "Les VM sont arrêtées",
+            "Une alerte est envoyée, les ressources continuent de tourner",
+            "L’abonnement est désactivé",
+            "Les ressources sont supprimées"
+          ],
+          "answer": 1,
+          "explain": "Un budget alerte sans agir. Seule une automatisation via action group peut agir."
+        },
+        {
+          "id": "id-06-q2",
+          "type": "single",
+          "q": "Contoso veut arrêter automatiquement les VM de dev quand le budget atteint 100 %. Que combines-tu ?",
+          "choices": [
+            "Un budget et un verrou",
+            "Un budget avec un action group qui déclenche un runbook Automation",
+            "Azure Policy Deny",
+            "Cost analysis"
+          ],
+          "answer": 1,
+          "explain": "Le budget notifie ; l’action group lance le runbook qui désalloue les VM."
+        },
+        {
+          "id": "id-06-q3",
+          "type": "single",
+          "q": "Des VM Windows Server tournent 24/7 pour 3 ans ; Contoso possède des licences avec Software Assurance. Quelle solution est la MOINS coûteuse ?",
+          "choices": [
+            "Pay-as-you-go",
+            "Réservation 3 ans + Azure Hybrid Benefit",
+            "Réservation 1 an sans Hybrid Benefit",
+            "Spot VMs"
+          ],
+          "answer": 1,
+          "explain": "Charge stable : réservation 3 ans, et Hybrid Benefit supprime le coût de licence. Spot n’est pas adapté à la production."
+        },
+        {
+          "id": "id-06-q4",
+          "type": "single",
+          "q": "Tu veux identifier les VM sous-utilisées et obtenir des recommandations pour réduire les coûts. Quel service ?",
+          "choices": [
+            "Azure Monitor",
+            "Azure Advisor",
+            "Azure Policy",
+            "Service Health"
+          ],
+          "answer": 1,
+          "explain": "Advisor émet des recommandations coût. Monitor mesure ; Policy contraint."
+        },
+        {
+          "id": "id-06-q5",
+          "type": "single",
+          "q": "Contoso veut refacturer les coûts par département. Quelle combinaison ?",
+          "choices": [
+            "Tags CostCenter et Cost analysis groupé par tag",
+            "Management locks",
+            "Admin units",
+            "Azure Advisor"
+          ],
+          "answer": 0,
+          "explain": "Les tags servent à regrouper les coûts par département."
+        },
+        {
+          "id": "id-06-q6",
+          "type": "single",
+          "q": "Tu veux estimer le coût mensuel d’une architecture avant déploiement. Quel outil ?",
+          "choices": [
+            "TCO calculator",
+            "Pricing calculator",
+            "Cost analysis",
+            "Advisor"
+          ],
+          "answer": 1,
+          "explain": "Pricing calculator estime Azure ; TCO compare à l’on-premises ; Cost analysis lit l’existant."
+        },
+        {
+          "id": "id-06-q7",
+          "type": "single",
+          "q": "Charge compute variable répartie sur VM et App Service, avec un besoin d’engagement 3 ans mais de flexibilité. Que choisis-tu ?",
+          "choices": [
+            "Reserved Instance VM",
+            "Savings plan for compute",
+            "Spot",
+            "Dev/Test"
+          ],
+          "answer": 1,
+          "explain": "Le savings plan s’applique à plusieurs services compute."
+        },
+        {
+          "id": "id-06-q8",
+          "type": "multi",
+          "q": "Quelles actions réduisent le coût sans changer l’architecture ? (Choisis 2 réponses)",
+          "choices": [
+            "Désallouer les VM inutilisées",
+            "Supprimer les disques non attachés",
+            "Activer un verrou CanNotDelete",
+            "Ajouter des tags"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Verrou et tags ne réduisent pas la facture."
+        },
+        {
+          "id": "id-06-q9",
+          "type": "multi",
+          "q": "Quels éléments font partie de Cost Management ? (Choisis 2 réponses)",
+          "choices": [
+            "Cost analysis",
+            "Budgets",
+            "Resource Mover",
+            "Network Watcher"
+          ],
+          "answer": [
+            0,
+            1
+          ],
+          "explain": "Resource Mover et Network Watcher n’ont aucun lien avec les coûts."
+        },
+        {
+          "id": "id-06-q10",
+          "type": "yesno",
+          "q": "Contoso suit ses dépenses Azure. Pour chaque énoncé, indique s’il est vrai.",
+          "statements": [
+            "Azure Advisor applique automatiquement ses recommandations.",
+            "Un savings plan est plus flexible qu’une réservation.",
+            "Une VM arrêtée depuis le système d’exploitation (non désallouée) est encore facturée en calcul."
+          ],
+          "answer": [
+            false,
+            true,
+            true
+          ],
+          "explain": "Advisor ne fait que recommander. Pour cesser la facturation du calcul, il faut désallouer."
+        }
+      ]
+    }
+  ]
+}

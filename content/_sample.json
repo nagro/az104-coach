@@ -1,0 +1,284 @@
+{
+ "module": "sample",
+ "title": "Échantillon",
+ "domain": "network",
+ "lessons": [
+  {
+   "id": "smp-01",
+   "title": "Premier VNet",
+   "minutes": 20,
+   "hook": "Un VNet, c’est <strong>un immeuble</strong> ; les subnets sont les étages.",
+   "objectives": [
+    "Comprendre un VNet",
+    "Calculer les adresses"
+   ],
+   "sections": [
+    {
+     "h": "Le VNet",
+     "html": "<p>Un <code>VNet</code> est un réseau privé.</p><table><thead><tr><th>CIDR</th><th>Adresses</th></tr></thead><tbody><tr><td class='mono'>/24</td><td>256</td></tr></tbody></table>"
+    },
+    {
+     "h": "Schéma",
+     "svg": "<svg viewBox='0 0 640 200' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='VNet avec deux subnets'><rect class='net' x='20' y='20' width='600' height='160' rx='6'/><text class='t tb' x='36' y='46'>VNet 10.0.0.0/16</text><rect class='box' x='50' y='70' width='240' height='90'/><text class='t tc' x='170' y='108'>Subnet web</text><text class='ts tm tc' x='170' y='130'>10.0.1.0/24</text><rect class='box' x='350' y='70' width='240' height='90'/><text class='t tc' x='470' y='108'>Subnet data</text><text class='ts tm tc' x='470' y='130'>10.0.2.0/24</text><line class='arrow' x1='290' y1='115' x2='350' y2='115' marker-end='url(#arr)'/></svg>",
+     "caption": "Deux subnets dans un VNet"
+    },
+    {
+     "callout": "trap",
+     "html": "Piège d’examen : 5 adresses réservées."
+    },
+    {
+     "callout": "tip",
+     "html": "Astuce : pense en puissances de 2."
+    },
+    {
+     "callout": "aws",
+     "html": "Côté AWS : VPC."
+    },
+    {
+     "widget": "cidr"
+    },
+    {
+     "widget": "binary"
+    }
+   ],
+   "awsBridge": "VNet ≈ VPC.",
+   "keyPoints": [
+    "Un VNet est régional",
+    "5 adresses réservées",
+    "Les subnets découpent le VNet"
+   ],
+   "glossary": [
+    {
+     "term": "CIDR",
+     "def": "Notation adresse/préfixe."
+    }
+   ],
+   "lab": {
+    "title": "Créer un VNet",
+    "goal": "Créer un VNet",
+    "cost": "Gratuit",
+    "steps": [
+     "Portail : Create a resource > Virtual network",
+     "Ajouter un subnet"
+    ],
+    "cli": "az network vnet create -g rg-lab -n vnet1 --address-prefix 10.0.0.0/16",
+    "cleanup": "az group delete -n rg-lab --yes --no-wait",
+    "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/"
+   },
+   "links": [
+    {
+     "t": "Microsoft Learn — VNet",
+     "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/"
+    }
+   ],
+   "flashcards": [
+    {
+     "q": "Adresses réservées par Azure par subnet ?",
+     "a": "5"
+    },
+    {
+     "q": "Un VNet est-il régional ?",
+     "a": "Oui"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "smp-01-q1",
+     "type": "single",
+     "q": "Your company has a VNet. You need the number of usable addresses in a /24 subnet. What is it?",
+     "choices": [
+      "256",
+      "254",
+      "251",
+      "250"
+     ],
+     "answer": 2,
+     "explain": "256 moins 5 adresses réservées par Azure = 251. 254 est la valeur classique, fausse sur Azure."
+    },
+    {
+     "id": "smp-01-q2",
+     "type": "multi",
+     "q": "Quelles adresses Azure réserve-t-il ? (Choisis 2 réponses)",
+     "choices": [
+      "Première (réseau)",
+      "Dernière (broadcast)",
+      "Milieu",
+      "Aucune"
+     ],
+     "answer": [
+      0,
+      1
+     ],
+     "explain": "Réseau et broadcast, plus .1 à .3."
+    },
+    {
+     "id": "smp-01-q3",
+     "type": "yesno",
+     "q": "Un VNet utilise 10.0.0.0/16.",
+     "statements": [
+      "10.0.1.0/24 est inclus",
+      "10.1.0.0/24 est inclus",
+      "10.0.255.0/24 est inclus"
+     ],
+     "answer": [
+      true,
+      false,
+      true
+     ],
+     "explain": "Le /16 fixe 10.0.x.x."
+    },
+    {
+     "id": "smp-01-q4",
+     "type": "order",
+     "q": "Ordonne la création.",
+     "items": [
+      "Resource Group",
+      "VNet",
+      "Subnet",
+      "NIC"
+     ],
+     "explain": "Du conteneur vers la ressource."
+    }
+   ]
+  },
+  {
+   "id": "smp-02",
+   "title": "Deuxième leçon",
+   "minutes": 20,
+   "hook": "Un VNet, c’est <strong>un immeuble</strong> ; les subnets sont les étages.",
+   "objectives": [
+    "Comprendre un VNet",
+    "Calculer les adresses"
+   ],
+   "sections": [
+    {
+     "h": "Le VNet",
+     "html": "<p>Un <code>VNet</code> est un réseau privé.</p><table><thead><tr><th>CIDR</th><th>Adresses</th></tr></thead><tbody><tr><td class='mono'>/24</td><td>256</td></tr></tbody></table>"
+    },
+    {
+     "h": "Schéma",
+     "svg": "<svg viewBox='0 0 640 200' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='VNet avec deux subnets'><rect class='net' x='20' y='20' width='600' height='160' rx='6'/><text class='t tb' x='36' y='46'>VNet 10.0.0.0/16</text><rect class='box' x='50' y='70' width='240' height='90'/><text class='t tc' x='170' y='108'>Subnet web</text><text class='ts tm tc' x='170' y='130'>10.0.1.0/24</text><rect class='box' x='350' y='70' width='240' height='90'/><text class='t tc' x='470' y='108'>Subnet data</text><text class='ts tm tc' x='470' y='130'>10.0.2.0/24</text><line class='arrow' x1='290' y1='115' x2='350' y2='115' marker-end='url(#arr)'/></svg>",
+     "caption": "Deux subnets dans un VNet"
+    },
+    {
+     "callout": "trap",
+     "html": "Piège d’examen : 5 adresses réservées."
+    },
+    {
+     "callout": "tip",
+     "html": "Astuce : pense en puissances de 2."
+    },
+    {
+     "callout": "aws",
+     "html": "Côté AWS : VPC."
+    },
+    {
+     "widget": "cidr"
+    },
+    {
+     "widget": "binary"
+    }
+   ],
+   "awsBridge": "VNet ≈ VPC.",
+   "keyPoints": [
+    "Un VNet est régional",
+    "5 adresses réservées",
+    "Les subnets découpent le VNet"
+   ],
+   "glossary": [
+    {
+     "term": "CIDR",
+     "def": "Notation adresse/préfixe."
+    }
+   ],
+   "lab": {
+    "title": "Créer un VNet",
+    "goal": "Créer un VNet",
+    "cost": "Gratuit",
+    "steps": [
+     "Portail : Create a resource > Virtual network",
+     "Ajouter un subnet"
+    ],
+    "cli": "az network vnet create -g rg-lab -n vnet1 --address-prefix 10.0.0.0/16",
+    "cleanup": "az group delete -n rg-lab --yes --no-wait",
+    "ref": "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/"
+   },
+   "links": [
+    {
+     "t": "Microsoft Learn — VNet",
+     "u": "https://learn.microsoft.com/fr-fr/azure/virtual-network/"
+    }
+   ],
+   "flashcards": [
+    {
+     "q": "Adresses réservées par Azure par subnet ?",
+     "a": "5"
+    },
+    {
+     "q": "Un VNet est-il régional ?",
+     "a": "Oui"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "smp-02-q1",
+     "type": "single",
+     "q": "Your company has a VNet. You need the number of usable addresses in a /24 subnet. What is it?",
+     "choices": [
+      "256",
+      "254",
+      "251",
+      "250"
+     ],
+     "answer": 2,
+     "explain": "256 moins 5 adresses réservées par Azure = 251. 254 est la valeur classique, fausse sur Azure."
+    },
+    {
+     "id": "smp-02-q2",
+     "type": "multi",
+     "q": "Quelles adresses Azure réserve-t-il ? (Choisis 2 réponses)",
+     "choices": [
+      "Première (réseau)",
+      "Dernière (broadcast)",
+      "Milieu",
+      "Aucune"
+     ],
+     "answer": [
+      0,
+      1
+     ],
+     "explain": "Réseau et broadcast, plus .1 à .3."
+    },
+    {
+     "id": "smp-02-q3",
+     "type": "yesno",
+     "q": "Un VNet utilise 10.0.0.0/16.",
+     "statements": [
+      "10.0.1.0/24 est inclus",
+      "10.1.0.0/24 est inclus",
+      "10.0.255.0/24 est inclus"
+     ],
+     "answer": [
+      true,
+      false,
+      true
+     ],
+     "explain": "Le /16 fixe 10.0.x.x."
+    },
+    {
+     "id": "smp-02-q4",
+     "type": "order",
+     "q": "Ordonne la création.",
+     "items": [
+      "Resource Group",
+      "VNet",
+      "Subnet",
+      "NIC"
+     ],
+     "explain": "Du conteneur vers la ressource."
+    }
+   ],
+   "domain": "storage"
+  }
+ ]
+}
