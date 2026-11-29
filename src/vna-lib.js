@@ -23,3 +23,10 @@ const ref = {
   lab6: 'https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_06-Implement_Network_Traffic_Management.html',
 };
 module.exports = { svg, R, T, L, S, M, Y, O, lesson, ref };
+
+// --- helpers charte v2 ---
+const rec = items => ({ callout: 'recap', html: `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` });
+const retain = items => ({ callout: 'retain', html: `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` });
+const tr = (q, a) => ({ try: { q, a } });
+const sec = (h, html) => ({ h, html });
+module.exports.rec = rec; module.exports.retain = retain; module.exports.tr = tr; module.exports.sec = sec;

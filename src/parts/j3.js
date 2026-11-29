@@ -184,7 +184,14 @@ VIEWS.library = function (m) {
 /* ================= lesson ================= */
 function renderSection(sec, host) {
   if (sec.widget) { const w = h('div', { class: 'card', style: 'margin:12px 0' }); if (sec.h) w.append(h('h3', { style: 'margin-top:0' }, sec.h)); host.append(w); mountWidget(sec.widget, w); return; }
-  if (sec.callout) { host.append(h('div', { class: 'callout ' + sec.callout }, h('div', { class: 'ct' }, { trap: 'Piège d’examen', tip: 'Astuce', aws: 'Pont AWS' }[sec.callout] || 'Note'), h('div', { class: 'prose', html: sec.html || '' }))); return; }
+  if (sec.callout) { host.append(h('div', { class: 'callout ' + sec.callout }, h('div', { class: 'ct' }, { trap: 'Piège d’examen', tip: 'Astuce', aws: 'Pont AWS', recap: 'Avant de commencer', retain: 'À retenir' }[sec.callout] || 'Note'), h('div', { class: 'prose', html: sec.html || '' }))); return; }
+  if (sec.try) {
+    const t = sec.try, title = sec.h || t.h, ans = h('div', { class: 'prose try-ans', hidden: true, html: t.a || '' });
+    const btn = h('button', { class: 'btn sec sm', type: 'button', 'aria-expanded': 'false' }, 'Voir la réponse');
+    btn.onclick = () => { const open = ans.hidden; ans.hidden = !open; btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? 'Masquer la réponse' : 'Voir la réponse'; };
+    host.append(h('div', { class: 'try' }, h('div', { class: 'ct' }, 'À toi'), title ? h('h3', { style: 'margin-top:0' }, title) : null, h('div', { class: 'prose', html: t.q || '' }), btn, ans));
+    return;
+  }
   if (sec.h) host.append(h('h3', null, sec.h));
   if (sec.svg) host.append(h('figure', null, h('div', { class: 'svgw', html: sec.svg }), sec.caption ? h('figcaption', { html: sec.caption }) : null));
   if (sec.html) host.append(h('div', { class: 'prose', html: sec.html }));

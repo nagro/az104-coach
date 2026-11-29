@@ -13,7 +13,7 @@ const sb = {
 };
 sb.window = sb; sb.document.documentElement = mk();
 vm.createContext(sb);
-vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip,genSubnet,gradeQ,rateCard,INTERVALS,mergeStates,normalize,readiness,pickDaily,buildExam,lessonView,route,prepQ,renderQ,b64enc,b64dec,ghBase,streak,dayStatus,mountWidget,examChart};', sb);
+vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip,genSubnet,gradeQ,rateCard,INTERVALS,mergeStates,normalize,readiness,pickDaily,buildExam,lessonView,route,prepQ,renderQ,b64enc,b64dec,ghBase,streak,dayStatus,mountWidget,examChart,renderSection,defState};', sb);
 (async () => {
   await new Promise(r => setTimeout(r, 300));
   const T = sb.__t, assert = require('assert');
@@ -37,6 +37,19 @@ vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip
   const m = T.mergeStates(a, b); assert.ok(m.lessons.x.done && m.lessons.y.done); assert.equal(m.cards.c.box, 3); assert.equal(m.answers.length, 2);
   const r = T.mergeStates(T.normalize({ updatedAt: 9, resetAt: 5 }), T.normalize({ updatedAt: 10, lessons: { z: { done: true } } })); assert.ok(!r.lessons.z);
   assert.equal(T.b64dec(T.b64enc('é€ test')), 'é€ test');
+  // dates du plan et migration douce
+  assert.equal(T.defState().startDate, '2026-11-30'); assert.equal(T.defState().examDate, '2026-12-24');
+  let mg = T.normalize({ startDate: '2026-11-28', examDate: '2026-12-23' }); assert.equal(mg.startDate, '2026-11-30'); assert.equal(mg.examDate, '2026-12-24');
+  mg = T.normalize({ startDate: '2026-11-28', examDate: '2026-12-30' }); assert.equal(mg.startDate, '2026-11-28'); assert.equal(mg.examDate, '2026-12-30');
+  // nouveaux types de sections (recap, retain, try) en memoire
+  const firstL = T.C.lessons[Object.keys(T.C.lessons)[0]];
+  T.C.lessons.__test = Object.assign({}, firstL, { id: '__test', sections: [
+    { callout: 'recap', html: '<p>Rappel</p>' }, { callout: 'retain', html: '<p>Retenir</p>' },
+    { try: { q: '<p>Question ?</p>', a: '<p>Réponse</p>' } }, { h: 'Titre', try: { q: '<p>Q2</p>', a: '<p>R2</p>' } }
+  ] });
+  const rhost = { append() { } };
+  T.lessonView(mk(), '__test'); T.renderSection({ try: { q: 'q', a: 'a' } }, rhost); T.renderSection({ callout: 'retain', html: 'x' }, rhost);
+  delete T.C.lessons.__test;
   // rendu des vues avec le faux DOM
   S.onboarded = true; S.lessons[Object.keys(T.C.lessons)[0]] = { done: true, quizScore: .8 };
   for (const v of Object.keys(T.VIEWS)) T.VIEWS[v](mk());

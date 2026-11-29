@@ -21,3 +21,11 @@ const fig = (h, svgs, caption) => ({ h, svg: svgs, caption });
 const co = (callout, html) => ({ callout, html });
 const fc = (q, a) => ({ q, a });
 module.exports = { R, T, L, A, svg, B, S, M, Y, O, sec, fig, co, fc };
+// --- v2 ---
+// boîte avec titre gras + sous-lignes petites
+const BX = (x, y, w, h, title, subs, c = 'box') =>
+  R(x, y, w, h, c) + T(x + w / 2, y + 22, title, 't tb tc') +
+  (subs || []).map((s, i) => T(x + w / 2, y + 42 + i * 15, s, 'ts tc')).join('');
+const tr = (q, a) => ({ try: { q, a } });
+module.exports.BX = BX;
+module.exports.tr = tr;

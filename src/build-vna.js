@@ -26,6 +26,13 @@ for (const l of d.lessons) {
     if (/#[0-9a-fA-F]{3,6}|rgb|fill='(?!none)|stroke='|style=|"/.test(s.svg.replace(/viewBox/g, ''))) errs.push('svg color ' + l.id + ' ' + s.h);
     if ((s.svg.match(/<text/g) || []).length !== (s.svg.match(/<\/text>/g) || []).length) errs.push('text ' + l.id);
   }
+  const tries = l.sections.filter(s => s.try).length;
+  const hasRec = l.sections.some(s => s.callout === 'recap'), hasRet = l.sections.some(s => s.callout === 'retain');
+  console.log('  try', tries, 'recap', hasRec, 'retain', hasRet, 'min', l.minutes, 'sections', l.sections.length);
+  if (sv.length < 2 || sv.length > 4) errs.push('svg count ' + l.id);
+  if (l.flashcards.length < 10 || l.flashcards.length > 12) errs.push('fc count ' + l.id);
+  if (l.quiz.length < 8 || l.quiz.length > 10) errs.push('quiz count ' + l.id);
+  if (!hasRec || !hasRet || !tries) errs.push('structure ' + l.id);
   const all = JSON.stringify(l.sections);
   if (/\bhtml\b[^}]*class="/.test(all)) errs.push('dq class');
 }

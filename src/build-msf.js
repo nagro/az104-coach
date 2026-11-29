@@ -9,7 +9,8 @@ const d = JSON.parse(fs.readFileSync(out, 'utf8'));
 const ids = new Set(); let err = 0; const bad = (m) => { err++; console.log('ERR', m); };
 let sv = 0, fc = 0, qz = 0;
 for (const l of d.lessons) {
-  console.log(l.id, 'sections', l.sections.filter(s => s.h).length, 'svg', l.sections.filter(s => s.svg).length, 'fc', l.flashcards.length, 'quiz', l.quiz.length, 'gloss', l.glossary.length, 'kp', l.keyPoints.length);
+  const tr = l.sections.filter(s => s.try).length; if (l.sections[0].callout !== 'recap') bad(l.id + ' pas de recap en tete'); if (!l.sections.some(s => s.callout === 'retain')) bad(l.id + ' pas de retain'); if (l.flashcards.length < 10 || l.flashcards.length > 12) bad(l.id + ' flashcards 10-12'); if (l.quiz.length < 8 || l.quiz.length > 10) bad(l.id + ' quiz 8-10'); if (l.sections.filter(s => s.svg).length > 4) bad(l.id + ' trop de svg'); for (const s of l.sections) if (s.try && !(s.try.q && s.try.a)) bad(l.id + ' try incomplet');
+  console.log(l.id, 'min', l.minutes, 'try', tr, 'sections', l.sections.filter(s => s.h).length, 'svg', l.sections.filter(s => s.svg).length, 'fc', l.flashcards.length, 'quiz', l.quiz.length, 'gloss', l.glossary.length, 'kp', l.keyPoints.length);
   sv += l.sections.filter(s => s.svg).length; fc += l.flashcards.length; qz += l.quiz.length;
   for (const s of l.sections) {
     if (s.svg) {

@@ -110,6 +110,12 @@ label{display:block}
 .callout.trap{border-color:var(--bad);background:var(--bad-bg)}.callout.trap .ct{color:var(--bad)}
 .callout.tip{border-color:var(--good);background:var(--good-bg)}.callout.tip .ct{color:var(--good)}
 .callout.aws{border-color:var(--warn);background:var(--warn-bg)}.callout.aws .ct{color:var(--warn)}
+.callout.recap{border-color:var(--mut)}.callout.recap .ct{color:var(--mut)}
+.callout.retain{border-color:var(--acc);background:var(--acc-bg);border-left-width:6px}.callout.retain .ct{color:var(--acc)}
+.try{border:1px dashed var(--acc);border-radius:4px;background:var(--card);padding:10px 14px;margin:12px 0}
+.try .ct{font:700 .8rem "Space Grotesk",Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--acc);margin-bottom:4px}
+.try .try-ans{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.try .try-ans[hidden]{display:none}
 .callout p:first-child{margin-top:0}.callout p:last-child{margin-bottom:0}
 .prose table,.tw table{border-collapse:collapse;width:100%}
 .prose th,.prose td,.tw th,.tw td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
@@ -288,11 +294,13 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 let DEVICE = lsGet(LS_DEV); if (!DEVICE) { DEVICE = rid(); lsSet(LS_DEV, DEVICE); }
 function defState() {
-  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-28', examDate: '2026-12-23', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
+  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
 }
 function normalize(o) {
   const d = defState(); if (!o || typeof o !== 'object') return d;
   const s = Object.assign(d, o);
+  // migration douce : anciens défauts (28/11 - 23/12) passés aux nouveaux ; les dates personnalisées sont conservées
+  if (s.startDate === '2026-11-28' && s.examDate === '2026-12-23') { s.startDate = '2026-11-30'; s.examDate = '2026-12-24'; }
   ['lessons', 'cards', 'activity', 'journal'].forEach(k => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
   ['answers', 'exams'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   return s;
@@ -889,7 +897,14 @@ VIEWS.library = function (m) {
 /* ================= lesson ================= */
 function renderSection(sec, host) {
   if (sec.widget) { const w = h('div', { class: 'card', style: 'margin:12px 0' }); if (sec.h) w.append(h('h3', { style: 'margin-top:0' }, sec.h)); host.append(w); mountWidget(sec.widget, w); return; }
-  if (sec.callout) { host.append(h('div', { class: 'callout ' + sec.callout }, h('div', { class: 'ct' }, { trap: 'Piège d’examen', tip: 'Astuce', aws: 'Pont AWS' }[sec.callout] || 'Note'), h('div', { class: 'prose', html: sec.html || '' }))); return; }
+  if (sec.callout) { host.append(h('div', { class: 'callout ' + sec.callout }, h('div', { class: 'ct' }, { trap: 'Piège d’examen', tip: 'Astuce', aws: 'Pont AWS', recap: 'Avant de commencer', retain: 'À retenir' }[sec.callout] || 'Note'), h('div', { class: 'prose', html: sec.html || '' }))); return; }
+  if (sec.try) {
+    const t = sec.try, title = sec.h || t.h, ans = h('div', { class: 'prose try-ans', hidden: true, html: t.a || '' });
+    const btn = h('button', { class: 'btn sec sm', type: 'button', 'aria-expanded': 'false' }, 'Voir la réponse');
+    btn.onclick = () => { const open = ans.hidden; ans.hidden = !open; btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? 'Masquer la réponse' : 'Voir la réponse'; };
+    host.append(h('div', { class: 'try' }, h('div', { class: 'ct' }, 'À toi'), title ? h('h3', { style: 'margin-top:0' }, title) : null, h('div', { class: 'prose', html: t.q || '' }), btn, ans));
+    return;
+  }
   if (sec.h) host.append(h('h3', null, sec.h));
   if (sec.svg) host.append(h('figure', null, h('div', { class: 'svgw', html: sec.svg }), sec.caption ? h('figcaption', { html: sec.caption }) : null));
   if (sec.html) host.append(h('div', { class: 'prose', html: sec.html }));

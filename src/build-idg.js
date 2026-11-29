@@ -14,8 +14,13 @@ const seen = new Set(); let errs = [];
 for (const l of d.lessons) {
   const svgs = l.sections.filter(s => s.svg);
   let fc = l.flashcards.length;
-  console.log(l.id, 'sections', l.sections.length, 'svg', svgs.length, 'cards', fc, 'quiz', l.quiz.length, 'traps', l.sections.filter(s=>s.callout==='trap').length, l.quiz.map(q=>q.type[0]).join(''));
-  if (svgs.length < 2) errs.push(l.id + ' svg<2');
+  console.log(l.id, l.minutes + 'min', 'try', l.sections.filter(s=>s.try).length, 'sections', l.sections.length, 'svg', svgs.length, 'cards', fc, 'quiz', l.quiz.length, 'traps', l.sections.filter(s=>s.callout==='trap').length, l.quiz.map(q=>q.type[0]).join(''));
+  if (svgs.length < 2 || svgs.length > 4) errs.push(l.id + ' svg hors 2-4');
+  if (!(l.sections[0].callout === 'recap')) errs.push(l.id + ' recap manquant en tête');
+  const ri = l.sections.findIndex(s => s.callout === 'retain'); if (ri < 0) errs.push(l.id + ' retain manquant');
+  if (!l.sections.some(s => s.try && s.try.q && s.try.a)) errs.push(l.id + ' aucun try');
+  if (l.flashcards.length < 10 || l.flashcards.length > 12) errs.push(l.id + ' flashcards hors 10-12');
+  if (l.quiz.length < 8 || l.quiz.length > 10) errs.push(l.id + ' quiz hors 8-10');
   for (const s of svgs) {
     if (/#[0-9a-fA-F]{3,6}|rgb|fill=|stroke=|style=|"/.test(s.svg)) errs.push(l.id + ' svg literal: ' + s.h);
     if ((s.svg.match(/<svg/g)||[]).length !== 1) errs.push(l.id+' svg count');

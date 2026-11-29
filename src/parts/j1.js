@@ -78,11 +78,13 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 let DEVICE = lsGet(LS_DEV); if (!DEVICE) { DEVICE = rid(); lsSet(LS_DEV, DEVICE); }
 function defState() {
-  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-28', examDate: '2026-12-23', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
+  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
 }
 function normalize(o) {
   const d = defState(); if (!o || typeof o !== 'object') return d;
   const s = Object.assign(d, o);
+  // migration douce : anciens défauts (28/11 - 23/12) passés aux nouveaux ; les dates personnalisées sont conservées
+  if (s.startDate === '2026-11-28' && s.examDate === '2026-12-23') { s.startDate = '2026-11-30'; s.examDate = '2026-12-24'; }
   ['lessons', 'cards', 'activity', 'journal'].forEach(k => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
   ['answers', 'exams'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   return s;

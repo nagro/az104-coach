@@ -25,7 +25,10 @@ for (const l of d.lessons) {
     }
     if (s.html && /<[a-z]+[^>]*="/.test(s.html)) errs.push(l.id + ' html guillemets doubles: ' + s.h);
   }
-  if (ls < 2) errs.push(l.id + ' svg<2');
+  if (ls < 2 || ls > 4) errs.push(l.id + ' svg ' + ls);
+  if (l.sections[0].callout !== 'recap') errs.push(l.id + ' recap');
+  if (!l.sections.some(x => x.callout === 'retain')) errs.push(l.id + ' retain');
+  const tries = l.sections.filter(x => x.try).length; if (tries < 3) errs.push(l.id + ' try ' + tries);
   fc += l.flashcards.length; qs += l.quiz.length;
   if (l.flashcards.length < 10 || l.flashcards.length > 12) errs.push(l.id + ' fc ' + l.flashcards.length);
   if (l.quiz.length < 8 || l.quiz.length > 10) errs.push(l.id + ' quiz');
@@ -40,4 +43,5 @@ for (const l of d.lessons) {
     if (q.type === 'order' && !q.items) errs.push(q.id + ' order');
   }
 }
+console.log(d.lessons.map(l => ({ id: l.id, min: l.minutes, sec: l.sections.length, svg: l.sections.filter(x => x.svg).length, tries: l.sections.filter(x => x.try).length, fc: l.flashcards.length, q: l.quiz.length, gl: l.glossary.length })));
 console.log({ lessons: d.lessons.length, svgs, fc, qs, errs });

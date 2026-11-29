@@ -1,137 +1,201 @@
 const { svg, R, T, Ln, Ar, single, multi, yesno, order, fc } = require('./lib');
 
-// SVG 1 : frontière réseau / hôte pour /8 /16 /24
-let s1 = '';
-[[8, 1, '16 777 216'], [16, 2, '65 536'], [24, 3, '256']].forEach((m, r) => {
-  const y = 20 + r * 62;
-  s1 += T(10, y + 28, '/' + m[0], 'tb');
+// SVG 1 : frontière réseau / machine pour /8 /16 /24
+let s1 = T(20, 22, 'Chaque case = un octet (8 bits) de l’adresse', 'ts');
+[[8, 1, '255.0.0.0', '16 777 216'], [16, 2, '255.255.0.0', '65 536'], [24, 3, '255.255.255.0', '256']].forEach((m, r) => {
+  const y = 36 + r * 62;
+  s1 += T(14, y + 20, '/' + m[0], 'tb') + T(14, y + 38, m[2], 'ts');
   for (let i = 0; i < 4; i++) {
-    s1 += R(60 + i * 100, y, 94, 44, i < m[1] ? 'net' : 'warn') + T(107 + i * 100, y + 28, i < m[1] ? 'réseau' : 'hôte', 'ts tc');
+    s1 += R(120 + i * 96, y, 90, 44, i < m[1] ? 'net' : 'warn') + T(165 + i * 96, y + 27, i < m[1] ? 'réseau' : 'machine', 'ts tc');
   }
-  s1 += T(472, y + 20, m[2], 'tb');
-  s1 += T(472, y + 36, 'adresses', 'ts');
+  s1 += T(510, y + 20, m[3], 'tb') + T(510, y + 38, 'adresses', 'ts');
 });
-s1 += T(300, 224, 'Plus le /n est grand, plus le réseau est PETIT (moins de bits pour les hôtes)', 'ts tc');
-const svg1 = svg(600, 240, 'Frontière entre partie réseau et partie hôte pour les masques /8 /16 et /24', s1);
+s1 += T(320, 240, 'Plus le nombre après le / est grand, plus le réseau est PETIT.', 'ts tc');
+const svg1 = svg(640, 254, 'Frontière entre partie réseau et partie machine pour les préfixes 8, 16 et 24', s1);
 
-// SVG 2 : AND binaire du dernier octet
-const ip = '01001101', mk = '11000000', rs = '01000000';
-const X0 = 170, W = 40;
-let s2 = T(10, 40, 'IP  .77', 'tb') + T(10, 98, 'Masque .192', 'tb') + T(10, 168, 'ET  = .64', 'tb');
-for (let i = 0; i < 8; i++) {
-  const x = X0 + i * W;
-  s2 += R(x, 20, W - 4, 32, 'box') + T(x + 18, 42, ip[i], 'tm tc');
-  s2 += R(x, 78, W - 4, 32, mk[i] === '1' ? 'net' : 'box') + T(x + 18, 100, mk[i], 'tm tc');
-  s2 += R(x, 148, W - 4, 32, rs[i] === '1' ? 'ok' : 'box') + T(x + 18, 170, rs[i], 'tm tc');
-}
-s2 += T(X0 + 160, 66, 'ET : 1 et 1 = 1, sinon 0', 'ts tc');
-s2 += Ln(X0 + 2 * W - 2, 8, X0 + 2 * W - 2, 196, 'dash');
-s2 += T(X0 + W - 2, 214, '2 bits réseau', 'ts tc') + T(X0 + 5 * W - 2, 214, '6 bits hôte', 'ts tc');
-s2 += T(X0 + 8 * W + 14, 44, '192.168.10.77', 'tm') + T(X0 + 8 * W + 14, 100, '255.255.255.192', 'tm');
-s2 += T(X0 + 8 * W + 14, 168, '192.168.10.64', 'tm');
-const svg2 = svg(720, 232, 'ET binaire entre le dernier octet 77 et le masque 192 donnant l adresse réseau 64', s2);
-
-// SVG 3 : 5 adresses réservées Azure dans un /24
-let s3 = '';
-const seg = [[20, 70, 'ko', '.0', 'réseau'], [95, 70, 'ko', '.1', 'passerelle'], [170, 70, 'ko', '.2', 'DNS Azure'], [245, 70, 'ko', '.3', 'DNS Azure'], [320, 200, 'ok', '.4 à .254', '251 utilisables'], [525, 70, 'ko', '.255', 'broadcast']];
-seg.forEach(g => {
-  s3 += R(g[0], 40, g[1], 56, g[2]) + T(g[0] + g[1] / 2, 64, g[3], 'tb tc') + T(g[0] + g[1] / 2, 84, g[4], 'ts tc');
+// SVG 2 : ET binaire de 68 avec le masque 224, et broadcast
+const rows = [['adresse : 68', '01000100', 'box'], ['masque : 224', '11100000', 'mask'], ['réseau = 64', '01000000', 'res'], ['broadcast = 95', '01011111', 'bc']];
+const X0 = 190, W = 40;
+let s2 = T(20, 22, 'Dernier octet de 10.20.1.68/27 (les 3 premiers octets ne changent pas)', 'ts');
+rows.forEach((r, k) => {
+  const y = 36 + k * 50;
+  s2 += T(20, y + 22, r[0], 'tb');
+  for (let i = 0; i < 8; i++) {
+    const b = r[1][i];
+    let c = 'box';
+    if (r[2] === 'mask' && b === '1') c = 'net';
+    if (r[2] === 'res') c = i < 3 ? 'ok' : 'box';
+    if (r[2] === 'bc') c = i < 3 ? 'ok' : 'warn';
+    s2 += R(X0 + i * W, y, W - 4, 32, c) + T(X0 + i * W + 18, y + 22, b, 'tm tc');
+  }
 });
-s3 += T(20, 24, 'Subnet 10.0.1.0/24 dans un VNet Azure (256 adresses au total)', 't');
-s3 += T(20, 130, '5 adresses réservées par Azure : 256 - 5 = 251 utilisables', 'tb');
-s3 += T(20, 156, '.0 = adresse du réseau · .1 = passerelle par défaut du subnet', 'ts');
-s3 += T(20, 174, '.2 et .3 = adresses mappées au DNS Azure · dernière = broadcast', 'ts');
-const svg3 = svg(620, 196, 'Les cinq adresses réservées par Azure dans le subnet 10.0.1.0/24', s3);
+s2 += Ln(X0 + 3 * W - 2, 30, X0 + 3 * W - 2, 236, 'dash');
+s2 += T(X0 + 58, 252, '3 bits réseau', 'ts tc') + T(X0 + 218, 252, '5 bits machine', 'ts tc');
+s2 += T(530, 160, 'tout à 0', 'ts') + T(530, 210, 'tout à 1', 'ts');
+const svg2 = svg(640, 266, 'Calcul de l adresse réseau 64 et du broadcast 95 à partir de 68 et du masque 224', s2);
+
+// SVG 3 : pourquoi 172.16.0.0/12
+const vals = [['16', '00010000', true], ['31', '00011111', true], ['32', '00100000', false], ['15', '00001111', false]];
+let s3 = T(20, 22, '2e nombre des adresses 172.x.y.z, écrit en binaire', 'tb');
+vals.forEach((v, k) => {
+  const y = 38 + k * 46;
+  s3 += T(20, y + 22, '172.' + v[0] + '...', 'tm');
+  for (let i = 0; i < 8; i++) {
+    const c = i < 4 ? (v[2] ? 'net' : 'ko') : 'box';
+    s3 += R(130 + i * 36, y, 32, 30, c) + T(146 + i * 36, y + 20, v[1][i], 'tm tc');
+  }
+  s3 += T(430, y + 21, v[2] ? 'commence par 0001 : privée' : 'ne commence pas par 0001 : publique', 'ts');
+});
+s3 += T(20, 238, '8 bits fixes (172) + 4 bits fixes (0001) = 12 bits réseau  ->  172.16.0.0/12', 't');
+const svg3 = svg(680, 256, 'Les adresses 172.16 à 172.31 ont toutes un deuxième octet qui commence par 0001, d où le préfixe 12', s3);
+
+// SVG 4 : les 5 adresses réservées par Azure dans 10.20.1.64/27
+let s4 = T(20, 24, 'Subnet snet-web : 10.20.1.64/27 (32 adresses, de .64 à .95)', 't');
+const seg = [[20, 64, 'ko', '.64', 'réseau'], [88, 78, 'ko', '.65', 'passerelle'], [170, 64, 'ko', '.66', 'DNS'], [238, 64, 'ko', '.67', 'DNS'], [306, 236, 'ok', '.68 à .94', '27 adresses pour tes VM'], [546, 74, 'ko', '.95', 'broadcast']];
+seg.forEach(g => { s4 += R(g[0], 40, g[1], 56, g[2]) + T(g[0] + g[1] / 2, 64, g[3], 'tb tc') + T(g[0] + g[1] / 2, 84, g[4], 'ts tc'); });
+s4 += T(20, 128, 'Azure réserve 5 adresses : 32 - 5 = 27 utilisables', 'tb');
+s4 += T(20, 152, '.64 = adresse du réseau · .65 = passerelle par défaut (porte de sortie du subnet)', 'ts');
+s4 += T(20, 170, '.66 et .67 = service DNS d’Azure · .95 = broadcast', 'ts');
+s4 += T(20, 188, 'La première VM reçoit donc 10.20.1.68 (vm-web1).', 'ts');
+const svg4 = svg(640, 204, 'Les cinq adresses réservées par Azure dans le subnet 10.20.1.64/27', s4);
 
 module.exports = {
   id: 'net-02',
   title: 'Masques et notation CIDR',
-  minutes: 30,
-  hook: "Reprenons l'adresse postale : « 12 rue des Palmiers ». Le masque dit où finit la rue et où commence le numéro. Écrit /24, il veut dire « les 24 premiers bits sont la rue, les 8 derniers sont le numéro de maison ». Maîtrise cette frontière et tu sais dire en 10 secondes combien de machines tiennent dans un subnet Azure.",
+  minutes: 42,
+  hook: "Dans le portail Azure, tu crées le réseau d'Agbo Conseil. Azure affiche « 10.20.0.0/16 », puis, pour un morceau de ce réseau, « 10.20.1.64/27 : 27 adresses disponibles ». Que veulent dire /16 et /27 ? Pourquoi 27 et pas 32 ? À la fin de cette leçon, tu sauras lire ces écritures et calculer toi-même, en moins d'une minute, combien de machines tiennent dans un réseau. C'est une compétence que l'examen AZ-104 vérifie à chaque fois.",
   objectives: [
-    "Expliquer le rôle du masque de sous-réseau et la notation /n",
-    "Passer de /n à 255.x.x.x et inversement, y compris pour /22 et /27",
-    "Calculer le nombre d'adresses : 2^(32-n)",
-    "Trouver l'adresse réseau et l'adresse de broadcast avec un ET binaire",
-    "Calculer les adresses utilisables dans un subnet Azure (total - 5)"
+    "Expliquer à quoi sert un masque et le lire en décimal puis en binaire",
+    "Comprendre l'écriture /n (notation CIDR) et passer de /n au masque, et l'inverse",
+    "Calculer le nombre d'adresses d'un réseau : 2 puissance (32 − n)",
+    "Trouver l'adresse réseau et l'adresse de broadcast d'une adresse donnée",
+    "Réécrire les trois familles privées en 10.0.0.0/8, 172.16.0.0/12 et 192.168.0.0/16",
+    "Calculer les adresses utilisables dans un subnet Azure (total − 5)"
   ],
   sections: [
-    { h: "Le masque : la frontière réseau / hôte", html: `<p>Le <strong>masque de sous-réseau</strong> est un nombre de 32 bits fait de <strong>1 collés à gauche</strong> puis de 0. Les positions à 1 = partie <em>réseau</em> ; les positions à 0 = partie <em>hôte</em>.</p><p>La <strong>notation CIDR</strong> (<em>Classless Inter-Domain Routing</em>) écrit simplement le nombre de 1 : <code>/24</code> = 24 uns = <code>255.255.255.0</code>. Une adresse avec son masque s'écrit <code>10.0.1.0/24</code>.</p>` },
-    { h: "Schéma : /8, /16, /24", svg: svg1, caption: "Chaque octet complet de 1 vaut 255. /8 = 255.0.0.0, /16 = 255.255.0.0, /24 = 255.255.255.0." },
-    { h: "Quand la frontière coupe un octet : /22, /27...", html: `<p>Si n n'est pas un multiple de 8, un octet est « coupé ». Méthode : <strong>n - (8 × octets complets)</strong> = nombre de 1 dans l'octet partiel.</p><ul><li><strong>/27</strong> : 3 octets complets (24) + 3 uns -> <code>11100000</code> = 128+64+32 = <strong>224</strong> -> <code>255.255.255.224</code></li><li><strong>/22</strong> : 2 octets complets (16) + 6 uns -> <code>11111100</code> = <strong>252</strong> -> <code>255.255.252.0</code></li><li><strong>/26</strong> -> <code>11000000</code> = 192 -> <code>255.255.255.192</code></li></ul><table><thead><tr><th>CIDR</th><th>Masque</th><th>Adresses (2^(32-n))</th><th>Utilisables Azure (-5)</th></tr></thead><tbody><tr><td>/16</td><td>255.255.0.0</td><td>65 536</td><td>65 531</td></tr><tr><td>/22</td><td>255.255.252.0</td><td>1 024</td><td>1 019</td></tr><tr><td>/24</td><td>255.255.255.0</td><td>256</td><td>251</td></tr><tr><td>/25</td><td>255.255.255.128</td><td>128</td><td>123</td></tr><tr><td>/26</td><td>255.255.255.192</td><td>64</td><td>59</td></tr><tr><td>/27</td><td>255.255.255.224</td><td>32</td><td>27</td></tr><tr><td>/28</td><td>255.255.255.240</td><td>16</td><td>11</td></tr><tr><td>/29</td><td>255.255.255.248</td><td>8</td><td>3</td></tr></tbody></table>` },
-    { h: "Combien d'adresses ? 2^(32-n)", html: `<p>Il reste <strong>32 - n</strong> bits pour les hôtes, donc <strong>2^(32-n)</strong> combinaisons. Exemples : /24 -> 2<sup>8</sup> = 256 ; /27 -> 2<sup>5</sup> = 32 ; /22 -> 2<sup>10</sup> = 1 024.</p><p><strong>Raccourci mental</strong> : la « taille de bloc » dans l'octet coupé = <code>256 - valeur du masque</code>. Pour /26 : 256 - 192 = <strong>64</strong>. Pour /27 : 256 - 224 = 32. Pour /22 (3<sup>e</sup> octet) : 256 - 252 = 4.</p>` },
-    { h: "Adresse réseau et broadcast : le ET binaire", html: `<p>L'<strong>adresse réseau</strong> = adresse IP <strong>ET</strong> masque (bit à bit : 1 ET 1 = 1, tout le reste = 0). Elle a tous les bits hôte à 0. L'adresse de <strong>broadcast</strong> a tous les bits hôte à 1.</p><p><strong>Exemple : 192.168.10.77/26.</strong> Seul le 4<sup>e</sup> octet est coupé : 77 ET 192 = <code>01001101</code> ET <code>11000000</code> = <code>01000000</code> = 64.</p><ul><li>Réseau : <strong>192.168.10.64</strong></li><li>Broadcast : <strong>192.168.10.127</strong> (64 + 64 - 1)</li><li>Hôtes : 192.168.10.65 à .126 -> 62 hôtes sur un réseau classique</li></ul><p><strong>Exemple 2 : 172.16.37.200/20.</strong> Masque 255.255.240.0, bloc = 256 - 240 = 16 dans le 3<sup>e</sup> octet. 37 est dans le bloc 32-47 -> réseau <strong>172.16.32.0</strong>, broadcast <strong>172.16.47.255</strong>.</p>` },
-    { h: "Schéma : le ET binaire du dernier octet", svg: svg2, caption: "Les 2 bits à 1 du masque conservent ceux de l'IP (01) ; les 6 bits à 0 sont forcés à 0. D'où le réseau .64." },
-    { callout: "tip", html: "Trois étapes à retenir : (1) taille du bloc = 2^(32-n) ; (2) l'adresse réseau est le multiple du bloc juste en dessous de l'IP ; (3) broadcast = réseau + taille - 1." },
-    { widget: "cidr" },
-    { h: "Lien Azure : un VNet = un espace d'adresses CIDR", html: `<p>Quand tu crées un <strong>Virtual Network (VNet)</strong>, tu lui donnes un ou plusieurs <strong>address spaces</strong> en CIDR (ex. <code>10.0.0.0/16</code>). Tu le découpes ensuite en <strong>subnets</strong> (ex. <code>10.0.1.0/24</code>), eux aussi en CIDR, qui doivent tenir <em>dans</em> l'espace du VNet et ne pas se chevaucher.</p><p>Dans chaque subnet, <strong>Azure réserve 5 adresses</strong> :</p><ul><li><code>x.x.x.0</code> : adresse du réseau</li><li><code>x.x.x.1</code> : passerelle par défaut</li><li><code>x.x.x.2</code> et <code>x.x.x.3</code> : mappées sur le DNS Azure</li><li>la dernière adresse : broadcast</li></ul>` },
-    { h: "Schéma : les 5 adresses réservées", svg: svg3, caption: "On n'en perd pas 2 comme sur un réseau classique, mais 5." },
-    { callout: "trap", html: "Piège d'examen : sur Azure, utilisables = 2^(32-n) <strong>- 5</strong>. Un /24 donne 251 (pas 254), un /26 donne 59 (pas 62), un /29 donne 3. Taille des subnets Azure : le <strong>plus petit est /29</strong> (8 adresses, 3 utilisables) et le <strong>plus grand /2</strong>. Un /30 ou /31 est refusé. Certains services imposent un minimum plus grand (GatewaySubnet recommandé /27, AzureFirewallSubnet /26, AzureBastionSubnet /26)." },
-    { callout: "aws", html: "Côté AWS : AWS réserve <strong>aussi 5 adresses</strong> par subnet (réseau, routeur VPC, DNS, réservée pour l'avenir, broadcast). C'est donc pareil : 256 - 5 = 251 pour un /24. La différence : un subnet AWS va de /16 à /28 ; Azure accepte de /29 jusqu'à /2." }
+    { callout: 'recap', html: `<p>Ce que tu sais depuis net-01 :</p><ul><li><strong>Bit et octet</strong> : un bit vaut 0 ou 1 ; un octet = 8 bits, valeurs de 0 à 255. Poids de gauche à droite : 128 64 32 16 8 4 2 1 ; la valeur est la somme des poids des bits à 1.</li><li><strong>Adresse IPv4</strong> : 4 nombres de 0 à 255 séparés par des points, soit 32 bits. Exemple : le PC d'Afi, <code>192.168.1.10</code>.</li><li><strong>Partie réseau / partie machine</strong> : au bureau, tous les appareils commencent par <code>192.168.1.</code> (la rue, partie réseau) et diffèrent par le dernier nombre (le numéro, partie machine, aussi appelée partie <strong>hôte</strong>).</li><li><strong>Adresses privées</strong> : trois familles réservées (RFC 1918) : commence par 10 ; de 172.16 à 172.31 ; commence par 192.168.</li><li><strong>VNet</strong> : ton réseau privé dans Azure, dont tu choisis les adresses. Agbo Conseil utilisera des adresses qui commencent par <code>10.20.</code></li></ul>` },
+
+    // 1. Le problème
+    { h: "Le problème : où s'arrête la partie réseau ?", html: `<p>Dans net-01, on a dit : au bureau, la frontière tombe après le 3<sup>e</sup> nombre. Mais regarde l'adresse d'une machine d'Agbo Conseil dans Azure : <code>10.20.1.68</code>. Où est la « rue » ? Est-ce <code>10</code> ? <code>10.20</code> ? <code>10.20.1</code> ? L'adresse seule ne le dit pas.</p><p>Or c'est une information indispensable. Une machine doit savoir quelles autres machines sont dans <strong>son</strong> réseau (sa rue), car elle leur parle directement. Pour toutes les autres, elle doit passer par un <strong>routeur</strong> (rappel : l'appareil qui relie deux réseaux, comme la box). Si elle se trompe de frontière, ses paquets partent au mauvais endroit.</p><p>Il faut donc donner, à côté de l'adresse, une deuxième information : <strong>où passe la frontière</strong>. C'est le rôle du <strong>masque</strong>.</p>` },
+
+    // 2. Masque en décimal
+    { h: "Le masque, en décimal", html: `<p><strong>L'image : le pochoir.</strong> Imagine un cache en carton que tu poses sur les 4 nombres de l'adresse. Certaines cases du cache sont pleines : elles recouvrent la partie réseau. Les autres sont découpées : elles laissent voir la partie machine.</p><p><strong>La définition.</strong> <strong>Le masque est un nombre de 32 bits, écrit comme une adresse (4 nombres séparés par des points), qui indique quelle partie de l'adresse est la partie réseau.</strong> On l'appelle aussi « masque de sous-réseau » (<em>subnet mask</em>).</p><p><strong>L'exemple : le bureau.</strong> Au bureau d'Agbo Conseil, le masque est <code>255.255.255.0</code>. Pose-le sur l'adresse du PC d'Afi :</p><table><thead><tr><th></th><th>1<sup>er</sup> nombre</th><th>2<sup>e</sup></th><th>3<sup>e</sup></th><th>4<sup>e</sup></th></tr></thead><tbody><tr><td>Adresse</td><td>192</td><td>168</td><td>1</td><td>10</td></tr><tr><td>Masque</td><td>255</td><td>255</td><td>255</td><td>0</td></tr><tr><td>Rôle</td><td>réseau</td><td>réseau</td><td>réseau</td><td>machine</td></tr></tbody></table><p>Lis le tableau colonne par colonne : « sous le 192 de l'adresse, le masque vaut 255, donc ce nombre fait partie de la partie réseau ». Un <strong>255</strong> dans le masque veut dire « ce nombre de l'adresse appartient entièrement à la partie réseau » ; un <strong>0</strong> veut dire « ce nombre appartient entièrement à la partie machine ». Résultat : partie réseau <code>192.168.1</code>, partie machine <code>10</code>, exactement ce qu'on avait dit en net-01.</p><p><strong>Où l'image s'arrête.</strong> Le pochoir semble couvrir des nombres entiers. En réalité, le masque travaille bit par bit : la frontière peut tomber au milieu d'un nombre. Pour le voir, il faut écrire le masque en binaire.</p>` },
+
+    // 3. Masque en binaire
+    { h: "Le masque, en binaire", html: `<p>On convertit chaque nombre du masque <code>255.255.255.0</code> avec la méthode de net-01 : 255 = <code>11111111</code> (tous les poids : 128+64+32+16+8+4+2+1) et 0 = <code>00000000</code>.</p><p class='bin'>255.255.255.0 = 11111111.11111111.11111111.00000000</p><p>On compte : <strong>24 bits à 1</strong>, puis <strong>8 bits à 0</strong>. La règle se lit bit par bit :</p><ul><li>un bit du masque à <code>1</code> → le bit de l'adresse à la même place fait partie de la <strong>partie réseau</strong> ;</li><li>un bit du masque à <code>0</code> → le bit de l'adresse à la même place fait partie de la <strong>partie machine</strong>.</li></ul><p><strong>Règle de forme :</strong> un masque est <strong>toujours</strong> une suite de 1 collés à gauche, puis une suite de 0. Jamais de 1 après un 0. C'est pourquoi un masque est entièrement décrit par un seul nombre : combien de 1 il contient.</p>` },
+
+    // 4. /n et CIDR
+    { h: "L'écriture /n : la notation CIDR", html: `<p><strong>Le problème.</strong> Écrire <code>255.255.255.0</code> à chaque fois est long. Puisque le masque est « des 1 puis des 0 », il suffit de dire combien de 1 il contient.</p><p><strong>La définition.</strong> <strong>Le /n (lire « slash n ») est le nombre de bits de la partie réseau, c'est-à-dire le nombre de 1 dans le masque.</strong> On l'appelle aussi le <strong>préfixe</strong>. Le masque du bureau a 24 bits à 1, donc on écrit le PC d'Afi <code>192.168.1.10/24</code> : « adresse 192.168.1.10, les 24 premiers bits sont la partie réseau ».</p><p>Cette écriture « adresse/n » s'appelle la <strong>notation CIDR</strong> (<em>Classless Inter-Domain Routing</em>). C'est son nom officiel, utilisé partout dans Azure et à l'examen : retiens le sigle, pas sa traduction.</p><p><strong>Les trois cas « ronds ».</strong> Lis la première ligne ainsi : « /8 veut dire 8 bits à 1, donc le premier nombre du masque vaut 255 et les trois autres 0 ; seul le premier nombre de l'adresse est la partie réseau ».</p><table><thead><tr><th>/n</th><th>Masque</th><th>Partie réseau</th><th>Partie machine</th></tr></thead><tbody><tr><td>/8</td><td>255.0.0.0</td><td>1<sup>er</sup> nombre</td><td>les 3 derniers</td></tr><tr><td>/16</td><td>255.255.0.0</td><td>2 premiers nombres</td><td>les 2 derniers</td></tr><tr><td>/24</td><td>255.255.255.0</td><td>3 premiers nombres</td><td>le dernier</td></tr></tbody></table><p>Chaque nombre entièrement à 255 apporte 8 bits à 1 : 8 pour un 255, 16 pour deux, 24 pour trois.</p>` },
+    { h: "Schéma : /8, /16 et /24", svg: svg1, caption: "Lis chaque ligne de gauche à droite. À gauche : le /n et le masque correspondant. Au centre : les 4 octets de l'adresse ; en bleu ceux de la partie réseau, en ambre ceux de la partie machine. À droite : le nombre d'adresses du réseau (calculé plus bas). Plus il y a de cases réseau, moins il reste de place pour les machines." },
+    { h: "Vérifie : lire un /16", try: { q: `<p>Le VNet d'Agbo Conseil s'écrit <code>10.20.0.0/16</code>. Quel est son masque ? Quelle est la partie réseau, et quelle est la partie machine ?</p>`, a: `<p>/16 = 16 bits à 1 = deux octets entièrement à 1 = <code>255.255.0.0</code>.</p><p>Partie réseau : les 2 premiers nombres, <code>10.20</code>. Partie machine : les 2 derniers nombres. Toute adresse qui commence par <code>10.20.</code> fait partie de ce réseau, par exemple <code>10.20.1.68</code>.</p>` } },
+
+    // 5. Octet coupé
+    { h: "Quand la frontière coupe un nombre : /26, /27, /28…", html: `<p><strong>Le problème.</strong> Si n n'est pas 8, 16 ou 24, un des 4 nombres du masque n'est ni 255 ni 0 : il est « coupé » en deux.</p><p><strong>Exemple déroulé : /27.</strong></p><ol><li>Combien d'octets entièrement à 1 ? On retire des paquets de 8 : 27 = 8 + 8 + 8 + 3. Donc 3 octets à 255, et il reste <strong>3 bits à 1</strong> dans le 4<sup>e</sup> octet.</li><li>Le 4<sup>e</sup> octet = 3 bits à 1 collés à gauche, puis 5 bits à 0 : <code>11100000</code>.</li><li>On le convertit avec les poids : 128 + 64 + 32 = <strong>224</strong>.</li><li>Masque : <code>255.255.255.224</code>.</li></ol><p><strong>Exemple déroulé : /22.</strong> 22 = 8 + 8 + 6. Deux octets à 255, puis 6 bits à 1 dans le 3<sup>e</sup> octet : <code>11111100</code> = 128 + 64 + 32 + 16 + 8 + 4 = <strong>252</strong>. Le 4<sup>e</sup> octet n'a plus de 1 : 0. Masque : <code>255.255.252.0</code>.</p><p><strong>Les seules valeurs possibles</strong> pour un octet coupé (puisque ce sont toujours des 1 collés à gauche). Lis la première ligne ainsi : « 1 bit à 1 dans l'octet donne <code>10000000</code>, soit 128 ».</p><table><thead><tr><th>Bits à 1 dans l'octet</th><th>Binaire</th><th>Calcul</th><th>Valeur</th></tr></thead><tbody><tr><td>1</td><td>10000000</td><td>128</td><td>128</td></tr><tr><td>2</td><td>11000000</td><td>128+64</td><td>192</td></tr><tr><td>3</td><td>11100000</td><td>192+32</td><td>224</td></tr><tr><td>4</td><td>11110000</td><td>224+16</td><td>240</td></tr><tr><td>5</td><td>11111000</td><td>240+8</td><td>248</td></tr><tr><td>6</td><td>11111100</td><td>248+4</td><td>252</td></tr><tr><td>7</td><td>11111110</td><td>252+2</td><td>254</td></tr><tr><td>8</td><td>11111111</td><td>254+1</td><td>255</td></tr></tbody></table><p><strong>Dans l'autre sens</strong> (masque → /n) : <code>255.255.255.240</code>. Trois 255 = 24 bits. 240 = <code>11110000</code> = 4 bits à 1. Total 24 + 4 = <strong>/28</strong>.</p>` },
+    { callout: 'trap', html: "Piège : un masque comme <code>255.255.255.100</code> n'existe pas. 100 = <code>01100100</code> : ce ne sont pas des 1 collés à gauche. Dans un masque, un nombre ne peut valoir que 0, 128, 192, 224, 240, 248, 252, 254 ou 255." },
+    { h: "Vérifie : masque d'un /20", try: { q: `<p>Quel est le masque d'un <code>/20</code> ? Et à quel /n correspond <code>255.255.255.248</code> ?</p>`, a: `<p><strong>/20</strong> : 20 = 8 + 8 + 4. Deux octets à 255, puis 4 bits à 1 dans le 3<sup>e</sup> octet : <code>11110000</code> = 128 + 64 + 32 + 16 = 240. Le 4<sup>e</sup> octet vaut 0. Masque : <code>255.255.240.0</code>.</p><p><strong>255.255.255.248</strong> : trois 255 = 24 bits. 248 = <code>11111000</code> = 5 bits à 1. Total 24 + 5 = <strong>/29</strong>.</p>` } },
+
+    // 6. Nombre d'adresses
+    { h: "Combien d'adresses dans un réseau ?", html: `<p><strong>Le problème.</strong> Avant de créer un réseau, tu veux savoir combien de machines y tiennent.</p><p><strong>Le raisonnement.</strong> Une adresse a 32 bits. Si n bits sont la partie réseau, il reste <strong>32 − n bits</strong> pour la partie machine. Dans un même réseau, la partie réseau ne change pas : seules les combinaisons de la partie machine donnent des adresses différentes. Et tu sais depuis net-01 que chaque bit ajouté <strong>double</strong> le nombre de combinaisons (1 bit : 2 ; 2 bits : 4 ; 3 bits : 8…).</p><p>On note <strong>2<sup>k</sup></strong> (« 2 puissance k ») le résultat de 2 multiplié par lui-même k fois : c'est le nombre de combinaisons de k bits. Exemple : 2<sup>3</sup> = 2 × 2 × 2 = 8.</p><p><strong>La définition.</strong> <strong>Un réseau /n contient 2<sup>(32 − n)</sup> adresses.</strong></p><p><strong>Exemples déroulés.</strong> Lis la première ligne ainsi : « un /24 laisse 32 − 24 = 8 bits machine, donc 2<sup>8</sup> = 256 adresses ».</p><table><thead><tr><th>/n</th><th>Bits machine (32 − n)</th><th>Calcul</th><th>Adresses</th></tr></thead><tbody><tr><td>/24</td><td>8</td><td>2<sup>8</sup></td><td>256</td></tr><tr><td>/26</td><td>6</td><td>2<sup>6</sup></td><td>64</td></tr><tr><td>/27</td><td>5</td><td>2<sup>5</sup></td><td>32</td></tr><tr><td>/28</td><td>4</td><td>2<sup>4</sup></td><td>16</td></tr><tr><td>/29</td><td>3</td><td>2<sup>3</sup></td><td>8</td></tr><tr><td>/22</td><td>10</td><td>2<sup>10</sup></td><td>1 024</td></tr><tr><td>/16</td><td>16</td><td>2<sup>16</sup></td><td>65 536</td></tr></tbody></table><p>Pour retrouver une puissance de 2, double à partir de 2 : 2, 4, 8, 16, 32, 64, 128, 256 (2<sup>8</sup>), 512, 1 024 (2<sup>10</sup>)… Et 2<sup>16</sup> = 256 × 256 = 65 536.</p><p><strong>Piège de sens :</strong> un /n plus <strong>grand</strong> donne un réseau plus <strong>petit</strong>. Un /27 (32 adresses) est plus petit qu'un /24 (256 adresses), car il prend plus de bits pour la partie réseau et en laisse moins pour les machines.</p>` },
+    { h: "Vérifie : la taille du VNet", try: { q: `<p>Combien d'adresses contient le VNet d'Agbo Conseil, <code>10.20.0.0/16</code> ? Et un réseau <code>/25</code> ?</p>`, a: `<p><code>/16</code> : 32 − 16 = 16 bits machine, 2<sup>16</sup> = 256 × 256 = <strong>65 536</strong> adresses.</p><p><code>/25</code> : 32 − 25 = 7 bits machine, 2<sup>7</sup> = <strong>128</strong> adresses (la moitié d'un /24).</p>` } },
+
+    // 7. Adresse réseau et broadcast
+    { h: "Deux adresses spéciales : l'adresse réseau et le broadcast", html: `<p><strong>Le problème.</strong> Dans chaque réseau, deux adresses ne sont jamais données à une machine. Il faut savoir les reconnaître.</p><p><strong>L'image.</strong> Dans une rue, le nom « rue des Cocotiers » désigne la rue elle-même, pas une maison. Et le crieur public qui fait une annonce au porte-voix parle à toutes les maisons de la rue à la fois.</p><p><strong>Les définitions.</strong></p><ul><li><strong>L'adresse réseau est la première adresse du réseau : tous les bits de la partie machine sont à 0.</strong> Elle sert de nom au réseau (comme le nom de la rue). On l'écrit avec le /n : c'est elle qu'on voit dans <code>10.20.0.0/16</code>.</li><li><strong>Le broadcast (diffusion) est la dernière adresse du réseau : tous les bits de la partie machine sont à 1. Un paquet envoyé à cette adresse est reçu par toutes les machines du réseau</strong> : c'est l'adresse pour parler à tout le monde à la fois.</li></ul><p><strong>Exemple déroulé : le bureau, <code>192.168.1.10/24</code>.</strong> Partie machine = le dernier nombre. Tout à 0 → <code>192.168.1.0</code> = adresse réseau. Tout à 1 (<code>11111111</code> = 255) → <code>192.168.1.255</code> = broadcast. Les machines peuvent donc utiliser de <code>192.168.1.1</code> à <code>192.168.1.254</code>, soit 256 − 2 = <strong>254</strong> adresses. C'est ce qu'on appelle les adresses <strong>utilisables</strong> d'un réseau classique : total − 2.</p>` },
+    { h: "Trouver l'adresse réseau quand la frontière coupe un nombre", html: `<p><strong>Exemple déroulé : <code>10.20.1.68/27</code></strong> (l'adresse de la future VM web d'Agbo Conseil).</p><p><strong>Méthode 1, en binaire (pour comprendre).</strong> /27 = 24 + 3 : les 3 premiers nombres (<code>10.20.1</code>) sont entièrement dans la partie réseau ; seul le 4<sup>e</sup> nombre est coupé, avec 3 bits réseau et 5 bits machine.</p><ol><li>68 en binaire : 64 + 4 → <code>01000100</code>.</li><li>On garde les 3 bits réseau (<code>010</code>) et on met les 5 bits machine à 0 : <code>01000000</code> = 64. Adresse réseau : <strong><code>10.20.1.64</code></strong>.</li><li>Pour le broadcast, on garde <code>010</code> et on met les 5 bits machine à 1 : <code>01011111</code> = 64 + 16 + 8 + 4 + 2 + 1 = 95. Broadcast : <strong><code>10.20.1.95</code></strong>.</li></ol><p>Cette opération « garder les bits là où le masque a un 1, mettre 0 ailleurs » s'appelle un <strong>ET binaire</strong> entre l'adresse et le masque (le masque du 4<sup>e</sup> nombre est 224 = <code>11100000</code>).</p><p><strong>Méthode 2, par blocs (plus rapide).</strong> Un /27 contient 32 adresses. Les réseaux /27 se suivent donc par <strong>blocs de 32</strong> sur le nombre coupé : 0-31, 32-63, <strong>64-95</strong>, 96-127… Le nombre 68 tombe dans le bloc 64-95. Adresse réseau = début du bloc (64), broadcast = fin du bloc (95). Même résultat.</p><p>En résumé : <strong>taille du bloc = 2<sup>(32 − n)</sup> ; adresse réseau = le multiple de cette taille juste en dessous (ou égal) ; broadcast = adresse réseau + taille − 1</strong>. Ici : 64 + 32 − 1 = 95.</p>` },
+    { h: "Schéma : le ET binaire de 68 et du masque 224", svg: svg2, caption: "Lis de haut en bas, colonne par colonne. Ligne 1 : le nombre 68 en binaire. Ligne 2 : le masque 224 ; ses 3 bits à 1 (en bleu) sont les bits réseau. Ligne 3 : on recopie les 3 bits réseau de 68 (en vert) et on met les 5 bits machine à 0 : 64, l'adresse réseau. Ligne 4 : mêmes 3 bits réseau, bits machine à 1 (en ambre) : 95, le broadcast. Le pointillé marque la frontière." },
+    { callout: 'trap', html: "Piège : l'adresse réseau est <strong>toujours un multiple de la taille du bloc</strong> sur le nombre coupé. Pour un /27 (bloc de 32), seules .0, .32, .64, .96, .128, .160, .192 et .224 peuvent être des adresses réseau. <code>10.20.1.70/27</code> n'est donc pas un nom de réseau : 70 appartient au réseau <code>10.20.1.64/27</code>." },
+    { h: "Vérifie : la future VM de base de données", try: { q: `<p>La VM de base de données d'Agbo Conseil aura l'adresse <code>10.20.1.132/28</code>. Trouve l'adresse réseau et le broadcast.</p>`, a: `<p>/28 → 32 − 28 = 4 bits machine → 2<sup>4</sup> = <strong>16</strong> adresses par bloc.</p><p>Blocs de 16 sur le 4<sup>e</sup> nombre : 0-15, 16-31, …, 112-127, <strong>128-143</strong>, 144-159… Le nombre 132 tombe dans 128-143 (128 = 8 × 16).</p><p>Adresse réseau : <code>10.20.1.128</code>. Broadcast : 128 + 16 − 1 = 143 → <code>10.20.1.143</code>.</p><p>Vérification en binaire : 132 = <code>10000100</code> ; on garde les 4 bits réseau <code>1000</code> et on met le reste à 0 → <code>10000000</code> = 128.</p>` } },
+
+    // 8. Retour sur les plages privées
+    { h: "Retour sur les adresses privées : leur écriture officielle", html: `<p>Dans net-01, on a décrit les trois familles privées avec des mots. Maintenant que tu connais le /n, voici leur écriture officielle, celle de la documentation Azure et de l'examen.</p><ul><li><strong>« Commence par 10 »</strong> : seul le 1<sup>er</sup> nombre est imposé (10), soit 8 bits. Les 3 autres sont libres. Écriture : <code>10.0.0.0/8</code>. Taille : 2<sup>(32 − 8)</sup> = 2<sup>24</sup> = 16 777 216 adresses (le même nombre qu'en net-01 : 256 × 256 × 256).</li><li><strong>« Commence par 192.168 »</strong> : les 2 premiers nombres sont imposés, soit 16 bits. Écriture : <code>192.168.0.0/16</code>. Taille : 2<sup>16</sup> = 65 536 adresses.</li><li><strong>« De 172.16 à 172.31 »</strong> : ici, la frontière coupe le 2<sup>e</sup> nombre. Écris 16 et 31 en binaire : 16 = <code>00010000</code> et 31 = <code>00011111</code>. Tous les nombres de 16 à 31 commencent par les mêmes 4 bits <code>0001</code> ; seuls les 4 derniers bits changent. Les bits imposés sont donc : 8 bits (le 172) + 4 bits (<code>0001</code>) = 12 bits. Écriture : <code>172.16.0.0/12</code>. Taille : 2<sup>20</sup> = 1 048 576 adresses (16 valeurs du 2<sup>e</sup> nombre × 65 536).</li></ul><table><thead><tr><th>Famille en mots (net-01)</th><th>Écriture CIDR</th><th>De</th><th>À</th><th>Adresses</th></tr></thead><tbody><tr><td>commence par 10</td><td><code>10.0.0.0/8</code></td><td>10.0.0.0</td><td>10.255.255.255</td><td>16 777 216</td></tr><tr><td>de 172.16 à 172.31</td><td><code>172.16.0.0/12</code></td><td>172.16.0.0</td><td>172.31.255.255</td><td>1 048 576</td></tr><tr><td>commence par 192.168</td><td><code>192.168.0.0/16</code></td><td>192.168.0.0</td><td>192.168.255.255</td><td>65 536</td></tr></tbody></table><p>Lis la deuxième ligne ainsi : « la famille de 172.16 à 172.31 s'écrit 172.16.0.0/12 ; elle commence à l'adresse réseau 172.16.0.0, se termine au broadcast 172.31.255.255 et contient 1 048 576 adresses ».</p>` },
+    { h: "Schéma : pourquoi /12 pour la famille 172", svg: svg3, caption: "Chaque ligne montre une adresse 172.x et, à droite du nom, son 2e nombre en binaire. Les 4 premiers bits sont colorés : en bleu quand ils valent 0001 (16 et 31 : privées), en rouge sinon (32 et 15 : publiques). Ligne du bas : 8 bits pour 172 + 4 bits 0001 = 12 bits réseau." },
+    { h: "Vérifie : dans la famille 172 ?", try: { q: `<p>En utilisant le binaire, explique pourquoi <code>172.24.9.1</code> est privée et pourquoi <code>172.48.0.1</code> ne l'est pas.</p>`, a: `<p>24 = 16 + 8 = <code>00011000</code> : commence par <code>0001</code>, donc dans <code>172.16.0.0/12</code> : <strong>privée</strong> (on retrouve aussi la règle en mots : 24 est entre 16 et 31).</p><p>48 = 32 + 16 = <code>00110000</code> : commence par <code>0011</code>, pas par <code>0001</code>, donc hors de <code>172.16.0.0/12</code> : <strong>publique</strong> (48 est au-delà de 31).</p>` } },
+
+    // 9. Azure
+    { h: "Dans Azure : espace d'adresses, subnets et les 5 adresses réservées", html: `<p><strong>Espace d'adresses du VNet.</strong> Quand tu crées un VNet, tu lui donnes une plage d'adresses en notation CIDR : son <strong>address space</strong> (espace d'adresses). Pour Agbo Conseil : <code>10.20.0.0/16</code>, soit 65 536 adresses privées, toutes de la forme <code>10.20.x.y</code>.</p><p><strong>Subnet.</strong> <strong>Un subnet (sous-réseau) est un morceau de l'espace d'adresses du VNet, dans lequel on range des machines.</strong> Dans Azure, une VM est toujours placée dans un subnet, jamais « directement » dans le VNet. Un subnet s'écrit lui aussi en CIDR. Exemple : <code>snet-web</code> = <code>10.20.1.64/27</code>, le morceau qui accueillera les serveurs web. La façon de découper un VNet en plusieurs subnets est le sujet de net-03.</p><p><strong>Les 5 adresses réservées.</strong> Dans chaque subnet, Azure garde pour lui <strong>5 adresses</strong>, que tu ne peux pas donner à tes VM. Pour <code>10.20.1.64/27</code> (adresses .64 à .95) :</p><ul><li><code>.64</code> (la 1<sup>re</sup>) : l'adresse réseau, comme dans tout réseau.</li><li><code>.65</code> (la 2<sup>e</sup>) : la <strong>passerelle par défaut</strong>, c'est-à-dire la porte de sortie du subnet : l'adresse à laquelle les VM envoient tout ce qui doit sortir de leur subnet (détails en net-04).</li><li><code>.66</code> et <code>.67</code> (3<sup>e</sup> et 4<sup>e</sup>) : réservées par Azure pour son service <strong>DNS</strong>, le service qui traduit un nom (comme <em>www.exemple.com</em>) en adresse IP (détails en net-05).</li><li><code>.95</code> (la dernière) : le broadcast, comme dans tout réseau.</li></ul><p><strong>Le calcul.</strong> Adresses utilisables dans un subnet Azure = <strong>2<sup>(32 − n)</sup> − 5</strong>. Pour <code>snet-web</code> : 32 − 5 = <strong>27</strong>. La première adresse libre est <code>.68</code> : c'est pour cela que la première VM web, <code>vm-web1</code>, recevra <code>10.20.1.68</code>.</p><p>Lis la première ligne du tableau ainsi : « un subnet /24 contient 256 adresses ; Azure en garde 5 ; il en reste 251 pour tes VM ».</p><table><thead><tr><th>Subnet</th><th>Masque</th><th>Adresses</th><th>Utilisables Azure (− 5)</th></tr></thead><tbody><tr><td>/24</td><td>255.255.255.0</td><td>256</td><td>251</td></tr><tr><td>/25</td><td>255.255.255.128</td><td>128</td><td>123</td></tr><tr><td>/26</td><td>255.255.255.192</td><td>64</td><td>59</td></tr><tr><td>/27</td><td>255.255.255.224</td><td>32</td><td>27</td></tr><tr><td>/28</td><td>255.255.255.240</td><td>16</td><td>11</td></tr><tr><td>/29</td><td>255.255.255.248</td><td>8</td><td>3</td></tr></tbody></table><p><strong>Tailles permises.</strong> Le plus petit subnet Azure est un <strong>/29</strong> (8 adresses − 5 = 3 utilisables). Un /30 (4 adresses) est refusé : il ne resterait rien après les 5 réservées. Le plus grand est un <strong>/2</strong>.</p>` },
+    { h: "Schéma : les 5 adresses réservées de snet-web", svg: svg4, caption: "De gauche à droite : les 32 adresses du subnet 10.20.1.64/27, de .64 à .95. En rouge, les 5 adresses gardées par Azure (les 4 premières et la dernière). En vert, les 27 adresses que tes VM peuvent recevoir, à partir de .68." },
+    { widget: 'cidr' },
+    { callout: 'tip', html: "Comment lire la calculatrice ci-dessus : tape <code>10.20.1.68/27</code>. « Réseau » donne l'adresse réseau (10.20.1.64), « Broadcast » la dernière adresse (10.20.1.95), « Total d'adresses » le 2<sup>(32 − n)</sup> (32), « Utilisables (classique, −2) » le total moins réseau et broadcast (30), « Utilisables Azure (−5) » le total moins les 5 réservées (27). Dans le masque et l'adresse en binaire, les bits réseau sont en bleu, les bits machine en ambre. Essaie ensuite <code>10.20.1.132/28</code> et <code>192.168.1.10/24</code>." },
+    { h: "Vérifie : un subnet pour la base de données", try: { q: `<p>Le subnet de base de données d'Agbo Conseil sera <code>10.20.1.128/28</code>. Combien d'adresses utilisables Azure offre-t-il ? Quelles sont les 5 adresses réservées ? Quelle est la première adresse qu'une VM peut recevoir ?</p>`, a: `<p>/28 → 2<sup>4</sup> = 16 adresses, de .128 à .143. Utilisables Azure : 16 − 5 = <strong>11</strong>.</p><p>Réservées : <code>.128</code> (adresse réseau), <code>.129</code> (passerelle par défaut), <code>.130</code> et <code>.131</code> (DNS Azure), <code>.143</code> (broadcast).</p><p>Première adresse libre : <code>10.20.1.132</code> (c'est celle de <code>vm-db1</code>).</p>` } },
+    { callout: 'trap', html: "Pièges d'examen : (1) dans Azure, on retire <strong>5</strong> adresses, pas 2. Un /24 donne 251 utilisables (pas 254), un /26 donne 59 (pas 62), un /27 donne 27 (pas 30). (2) Le plus petit subnet Azure est un <strong>/29</strong> (3 utilisables) ; un /30 est refusé. (3) Les adresses réservées sont les 4 premières et la dernière : dans <code>10.20.1.64/27</code>, <code>.68</code> est la première adresse disponible." },
+    { callout: 'aws', html: "Côté AWS : AWS réserve <strong>aussi 5 adresses</strong> par subnet (réseau, routeur du VPC, DNS, une réservée pour l'avenir, broadcast). Le calcul est donc le même : 256 − 5 = 251 pour un /24. Différence de taille : un subnet AWS va de /16 à /28, alors qu'Azure accepte de /29 à /2." },
+    { callout: 'retain', html: `<ul><li>Le masque dit où s'arrête la partie réseau : des 1 collés à gauche (bits réseau), puis des 0 (bits machine).</li><li>/n (notation CIDR) = nombre de bits réseau. /24 = 255.255.255.0, /16 = 255.255.0.0, /27 = 255.255.255.224.</li><li>Un réseau /n contient 2<sup>(32 − n)</sup> adresses ; plus n est grand, plus le réseau est petit.</li><li>Adresse réseau = première adresse (bits machine à 0) ; broadcast = dernière (bits machine à 1), pour parler à tout le réseau ; broadcast = réseau + taille − 1.</li><li>Les familles privées s'écrivent 10.0.0.0/8, 172.16.0.0/12 et 192.168.0.0/16.</li><li>Dans Azure, chaque subnet perd 5 adresses (4 premières + dernière) : utilisables = 2<sup>(32 − n)</sup> − 5 ; plus petit subnet /29.</li></ul>` }
   ],
-  awsBridge: "Un CIDR de VPC AWS (ex. 10.0.0.0/16) = l'address space d'un VNet Azure. Un subnet AWS = un subnet Azure. Dans les deux clouds, 5 adresses sont réservées par subnet, donc 2^(32-n) - 5. Petits écarts : AWS impose des subnets de /16 à /28 et un subnet y est lié à UNE zone de disponibilité, alors qu'un subnet Azure s'étend sur toutes les zones de la région. Le calcul de masque reste strictement le même.",
+  awsBridge: "Le CIDR d'un VPC AWS (par exemple 10.0.0.0/16) correspond à l'address space d'un VNet Azure, et un subnet AWS à un subnet Azure. Dans les deux clouds, 5 adresses sont réservées par subnet, donc utilisables = 2^(32 − n) − 5. Écarts à connaître : AWS impose des subnets de /16 à /28, Azure de /29 à /2 ; et un subnet AWS est lié à un seul centre de données de la région, alors qu'un subnet Azure couvre toute la région. Le calcul des masques est strictement le même.",
   keyPoints: [
-    "Le masque = n uns collés à gauche ; /n = nombre de bits réseau",
-    "Nombre d'adresses = 2^(32-n) ; taille de bloc = 256 - valeur du masque dans l'octet coupé",
-    "/24 = 255.255.255.0, /16 = 255.255.0.0, /22 = 255.255.252.0, /27 = 255.255.255.224",
-    "Adresse réseau = IP ET masque ; broadcast = réseau + taille - 1",
-    "Azure réserve 5 adresses par subnet : .0, .1, .2, .3 et la dernière -> utilisables = 2^(32-n) - 5",
-    "Subnet Azure : plus petit /29, plus grand /2 ; un VNet = un ou plusieurs address spaces CIDR"
+    "Masque = 1 collés à gauche (partie réseau) puis 0 (partie machine) ; /n = nombre de bits réseau (notation CIDR)",
+    "/8 = 255.0.0.0, /16 = 255.255.0.0, /24 = 255.255.255.0, /26 = .192, /27 = .224, /28 = .240, /29 = .248",
+    "Nombre d'adresses = 2^(32 − n) ; un /n plus grand = un réseau plus petit",
+    "Adresse réseau = début du bloc (bits machine à 0) ; broadcast = fin du bloc (bits machine à 1) = réseau + taille − 1",
+    "Privées en CIDR : 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16",
+    "Azure réserve 5 adresses par subnet (.0 réseau, .1 passerelle, .2 et .3 DNS, dernière = broadcast) : utilisables = total − 5",
+    "Subnet Azure : plus petit /29 (3 utilisables), plus grand /2"
   ],
   glossary: [
-    { term: "Masque de sous-réseau", def: "Nombre de 32 bits (1 à gauche, 0 à droite) qui sépare la partie réseau de la partie hôte." },
-    { term: "CIDR", def: "Classless Inter-Domain Routing : notation adresse/n où n = nombre de bits réseau." },
-    { term: "Adresse réseau", def: "Première adresse d'un bloc (bits hôte à 0) ; identifie le réseau, non attribuable à une machine." },
-    { term: "Broadcast", def: "Dernière adresse d'un bloc (bits hôte à 1) ; vise toutes les machines du réseau." },
-    { term: "Address space", def: "Plage(s) CIDR attribuée(s) à un VNet Azure." },
-    { term: "Subnet", def: "Sous-ensemble de l'address space d'un VNet où l'on place des ressources." },
-    { term: "Passerelle par défaut", def: "Routeur vers lequel une machine envoie tout ce qui sort de son réseau (.1 dans un subnet Azure)." }
+    { term: "Masque (de sous-réseau)", def: "Nombre de 32 bits, écrit comme une adresse, fait de 1 à gauche (partie réseau) puis de 0 (partie machine)." },
+    { term: "/n (préfixe)", def: "Nombre de bits de la partie réseau, c'est-à-dire nombre de 1 dans le masque. Exemple : /24." },
+    { term: "Notation CIDR", def: "Écriture « adresse/n », par exemple 10.20.0.0/16 (Classless Inter-Domain Routing)." },
+    { term: "Bits réseau / bits machine", def: "Bits de l'adresse placés sous un 1 du masque (réseau) ou sous un 0 (machine)." },
+    { term: "Partie hôte", def: "Autre nom de la partie machine d'une adresse." },
+    { term: "Puissance de 2 (2^k)", def: "2 multiplié par lui-même k fois ; c'est le nombre de combinaisons possibles de k bits." },
+    { term: "Taille du bloc", def: "Nombre d'adresses d'un réseau /n : 2^(32 − n). Les réseaux de même taille se suivent de bloc en bloc." },
+    { term: "Adresse réseau", def: "Première adresse d'un réseau (bits machine à 0) ; elle sert de nom au réseau et n'est donnée à aucune machine." },
+    { term: "Broadcast", def: "Dernière adresse d'un réseau (bits machine à 1) ; un paquet envoyé à cette adresse est reçu par toutes les machines du réseau." },
+    { term: "ET binaire", def: "Opération bit à bit : on garde le bit de l'adresse là où le masque a un 1, on met 0 là où il a un 0. Donne l'adresse réseau." },
+    { term: "Adresses utilisables", def: "Adresses qu'on peut donner à des machines : total − 2 dans un réseau classique, total − 5 dans un subnet Azure." },
+    { term: "Routeur", def: "Rappel : appareil qui relie deux réseaux et fait passer les paquets de l'un à l'autre." },
+    { term: "Address space (espace d'adresses)", def: "Plage d'adresses, en notation CIDR, attribuée à un VNet Azure. Exemple : 10.20.0.0/16." },
+    { term: "Subnet (sous-réseau)", def: "Morceau de l'espace d'adresses d'un VNet dans lequel on place des machines virtuelles." },
+    { term: "Passerelle par défaut", def: "Porte de sortie d'un réseau : l'adresse à laquelle les machines envoient tout ce qui sort de leur réseau. Dans un subnet Azure, c'est la 2e adresse (.1 d'un /24)." },
+    { term: "DNS", def: "Service qui traduit un nom (comme www.exemple.com) en adresse IP ; détaillé en net-05." },
+    { term: "Adresses réservées Azure", def: "Les 5 adresses de chaque subnet qu'Azure garde : réseau, passerelle, deux pour le DNS, broadcast." }
   ],
   lab: {
     title: "Calculs sur papier, puis vérification dans Azure",
-    goal: "Vérifier que 2^(32-n) - 5 est bien ce que le portail affiche.",
+    goal: "Vérifier que 2^(32 − n) − 5 est bien ce que le portail affiche pour un subnet.",
     cost: "Gratuit (un VNet vide ne coûte rien)",
     steps: [
-      "Papier : donne masque, nombre d'adresses et adresses utilisables Azure pour /23, /25, /26, /28, /29. (255.255.254.0 / 512 / 507 ; 255.255.255.128 / 128 / 123 ; 255.255.255.192 / 64 / 59 ; 255.255.255.240 / 16 / 11 ; 255.255.255.248 / 8 / 3)",
-      "Papier : pour 10.20.30.141/27, trouve réseau et broadcast. (bloc 32 : 141 est dans 128-159 -> 10.20.30.128 et 10.20.30.159)",
-      "Dans une sandbox Microsoft Learn (ou ton abonnement) : crée un VNet 10.0.0.0/16 avec un subnet 10.0.1.0/26 (portail ou CLI ci-dessous).",
-      "Dans le portail, ouvre le VNet > Subnets : lis la colonne « Available IPs » -> 59.",
-      "Essaie de créer un subnet 10.0.2.0/30 : Azure refuse (plus petit = /29).",
-      "Essaie un subnet 10.1.0.0/24 : refus, il sort de l'espace du VNet."
+      "Papier : pour /23, /25, /26, /28, /29, donne le masque, le nombre d'adresses et les utilisables Azure. Corrections : 255.255.254.0 / 512 / 507 ; 255.255.255.128 / 128 / 123 ; 255.255.255.192 / 64 / 59 ; 255.255.255.240 / 16 / 11 ; 255.255.255.248 / 8 / 3.",
+      "Papier : pour 10.20.1.70/27, trouve l'adresse réseau et le broadcast. Correction : bloc de 32, 70 est dans 64-95, donc 10.20.1.64 et 10.20.1.95.",
+      "Papier : pour 10.20.30.141/26, même exercice. Correction : bloc de 64, 141 est dans 128-191, donc 10.20.30.128 et 10.20.30.191.",
+      "Vérifie tes réponses avec la calculatrice CIDR de la leçon.",
+      "Azure (sandbox Microsoft Learn ou ton abonnement) : crée le VNet vnet-agbo en 10.20.0.0/16 avec le subnet snet-web en 10.20.1.64/27 (portail : Virtual networks > Create, onglet IP addresses ; ou commandes ci-dessous).",
+      "Dans le portail, ouvre vnet-agbo > Subnets : la colonne « Available IPs » (adresses disponibles) affiche 27 = 32 − 5.",
+      "Essaie de créer un subnet 10.20.2.0/30 : Azure le refuse (le plus petit subnet permis est /29).",
+      "Essaie de créer un subnet 10.21.0.0/24 : Azure le refuse, car ces adresses ne font pas partie de l'espace d'adresses du VNet (10.20.0.0/16)."
     ],
-    cli: "az group create -n rg-net-lab -l westeurope\naz network vnet create -g rg-net-lab -n vnet-lab --address-prefixes 10.0.0.0/16 --subnet-name snet-app --subnet-prefixes 10.0.1.0/26\naz network vnet subnet list -g rg-net-lab --vnet-name vnet-lab -o table\naz network vnet subnet create -g rg-net-lab --vnet-name vnet-lab -n snet-test --address-prefixes 10.0.2.0/30",
+    cli: "az group create -n rg-net-lab -l westeurope\naz network vnet create -g rg-net-lab -n vnet-agbo --address-prefixes 10.20.0.0/16 --subnet-name snet-web --subnet-prefixes 10.20.1.64/27\naz network vnet subnet list -g rg-net-lab --vnet-name vnet-agbo -o table\naz network vnet subnet create -g rg-net-lab --vnet-name vnet-agbo -n snet-test --address-prefixes 10.20.2.0/30",
     cleanup: "az group delete -n rg-net-lab --yes --no-wait",
     ref: "https://microsoftlearning.github.io/AZ-104-MicrosoftAzureAdministrator/Instructions/Labs/LAB_04-Implement_Virtual_Networking.html"
   },
   links: [
     { t: "Microsoft Learn — Planifier des réseaux virtuels (plages d'adresses, subnets)", u: "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-network-vnet-plan-design-arm" },
     { t: "Microsoft Learn — Ajouter, modifier ou supprimer un subnet", u: "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-network-manage-subnet" },
-    { t: "Microsoft Learn — Forum aux questions sur Virtual Network (adresses réservées)", u: "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-networks-faq" }
+    { t: "Microsoft Learn — Forum aux questions sur Virtual Network (adresses réservées, tailles de subnet)", u: "https://learn.microsoft.com/fr-fr/azure/virtual-network/virtual-networks-faq" }
   ],
   flashcards: [
-    fc("Que représente /24 ?", "24 bits de partie réseau, donc masque 255.255.255.0 et 256 adresses."),
-    fc("Formule du nombre d'adresses d'un /n ?", "2^(32-n)."),
-    fc("Masque de /22 ?", "255.255.252.0 (1 024 adresses)."),
-    fc("Masque de /27 ?", "255.255.255.224 (32 adresses)."),
-    fc("Masque de /26 en décimal et nombre d'adresses ?", "255.255.255.192 ; 64 adresses."),
-    fc("Comment trouve-t-on l'adresse réseau ?", "IP ET masque (bit à bit)."),
-    fc("Comment trouve-t-on le broadcast ?", "Adresse réseau + taille du bloc - 1 (bits hôte à 1)."),
-    fc("Combien d'adresses Azure réserve-t-il par subnet ?", "5 : .0, .1, .2, .3 et la dernière."),
-    fc("Rôle de x.x.x.1 dans un subnet Azure ?", "Passerelle par défaut."),
-    fc("Adresses utilisables Azure dans 10.0.1.0/26 ?", "64 - 5 = 59."),
-    fc("Plus petit subnet Azure ? Plus grand ?", "/29 (3 utilisables) ; /2."),
-    fc("Combien d'adresses AWS réserve-t-il par subnet ?", "Aussi 5, comme Azure.")
+    fc("À quoi sert le masque ?", "À dire où s'arrête la partie réseau d'une adresse (bits à 1) et où commence la partie machine (bits à 0)."),
+    fc("Que signifie /24 ?", "24 bits de partie réseau : masque 255.255.255.0, 256 adresses."),
+    fc("Masque d'un /27 ?", "255.255.255.224 (3 bits à 1 dans le dernier octet : 128 + 64 + 32)."),
+    fc("Masque d'un /22 ?", "255.255.252.0 (6 bits à 1 dans le 3e octet : 252)."),
+    fc("Nombre d'adresses d'un /n ?", "2^(32 − n). Exemple : /26 → 2^6 = 64."),
+    fc("Qu'est-ce que l'adresse de broadcast ?", "La dernière adresse du réseau (bits machine à 1) : un paquet envoyé à cette adresse est reçu par toutes les machines du réseau."),
+    fc("Adresse réseau et broadcast de 10.20.1.68/27 ?", "Bloc de 32 : 10.20.1.64 et 10.20.1.95."),
+    fc("Les trois familles privées en CIDR ?", "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16."),
+    fc("Pourquoi /12 pour la famille 172 ?", "172 (8 bits) + les 4 bits 0001 communs à 16..31 dans le 2e nombre = 12 bits fixes."),
+    fc("Combien d'adresses Azure réserve-t-il par subnet, et lesquelles ?", "5 : les 4 premières (réseau, passerelle, 2 pour le DNS) et la dernière (broadcast)."),
+    fc("Adresses utilisables Azure dans un /26 ? un /28 ?", "64 − 5 = 59 ; 16 − 5 = 11."),
+    fc("Plus petit subnet Azure ?", "/29 : 8 adresses, 3 utilisables.")
   ],
   quiz: [
-    single('net-02-q1', "Combien d'adresses IP contient un bloc /26 ?", ["32", "62", "64", "128"], 2, "2^(32-26) = 2^6 = 64 adresses au total. 62 est le nombre d'hôtes d'un réseau classique (64-2)."),
-    single('net-02-q2', "Your company has an Azure subnet 10.0.1.0/26. How many IP addresses are available for resources in this subnet?", ["64", "62", "59", "58"], 2, "64 adresses - 5 réservées par Azure = 59. 62 serait le calcul classique (-2)."),
-    single('net-02-q3', "Quel est le masque correspondant à /22 ?", ["255.255.248.0", "255.255.252.0", "255.255.254.0", "255.255.255.252"], 1, "22 = 16 + 6 : 6 uns dans le 3e octet = 11111100 = 252 -> 255.255.252.0."),
-    single('net-02-q4', "Quelle est l'adresse de broadcast de 192.168.10.77/26 ?", ["192.168.10.63", "192.168.10.127", "192.168.10.128", "192.168.10.255"], 1, "Bloc de 64 : 77 est dans 64-127. Réseau .64, broadcast .127."),
-    single('net-02-q5', "Quelle est l'adresse réseau de 172.16.37.200/20 ?", ["172.16.32.0", "172.16.37.0", "172.16.36.0", "172.16.0.0"], 0, "/20 = bloc de 16 dans le 3e octet. 37 est dans 32-47, donc réseau 172.16.32.0 (broadcast 172.16.47.255)."),
-    multi('net-02-q6', "Dans le subnet 10.0.4.0/24, quelles sont deux adresses réservées par Azure ? (Choisis 2 réponses)", ["10.0.4.0", "10.0.4.255", "10.0.4.4", "10.0.4.100"], [0, 1], "Azure réserve .0 (réseau), .1, .2, .3 et .255 (broadcast). .4 est la première adresse utilisable, .100 aussi."),
-    single('net-02-q7', "Quelle est la taille minimale d'un subnet Azure ?", ["/30", "/29", "/28", "/27"], 1, "Le plus petit subnet Azure est /29 (8 adresses, 3 utilisables)."),
-    yesno('net-02-q8', "Tu dimensionnes des subnets dans un VNet Azure.", ["Un subnet /27 offre 27 adresses utilisables", "255.255.255.240 correspond à /28", "Un subnet /30 peut être créé dans Azure"], [true, true, false], "/27 = 32 - 5 = 27 : vrai. 240 = 11110000 = 4 bits -> 24+4 = /28 : vrai. /30 est plus petit que le minimum /29 : faux."),
-    single('net-02-q9', "You need a subnet for 20 virtual machines, each with one private IP. What is the smallest Azure subnet that fits?", ["/28", "/27", "/26", "/29"], 1, "20 + 5 = 25 adresses nécessaires -> 32 = /27 (27 utilisables). /28 n'offre que 11."),
-    order('net-02-q10', "Dans quel ordre calcules-tu l'adresse réseau de 192.168.10.77/26 ?", ["Écrire le dernier octet de l'IP en binaire (01001101)", "Écrire le masque en binaire (11000000)", "Faire un ET bit à bit (01000000)", "Reconvertir en décimal : 192.168.10.64"], "On écrit IP et masque en binaire, on applique ET, puis on repasse en décimal.")
+    single('net-02-q1', "Combien d'adresses IP contient un réseau /26 ?", ["32", "62", "64", "128"], 2, "Un /26 laisse 32 − 26 = 6 bits pour la partie machine, et 6 bits donnent 2^6 = 64 combinaisons, donc 64 adresses. 62 est le nombre d'adresses utilisables d'un réseau classique (64 − réseau − broadcast) ; 32 correspond à un /27 et 128 à un /25."),
+    single('net-02-q2', "Your company has an Azure subnet 10.20.1.0/26. How many IP addresses are available for virtual machines in this subnet?", ["64", "62", "59", "58"], 2, "Un /26 contient 2^6 = 64 adresses. Azure en réserve 5 dans chaque subnet (adresse réseau, passerelle par défaut, deux pour le DNS, broadcast), donc 64 − 5 = 59. 62 serait le calcul d'un réseau classique (− 2), qui ne s'applique pas dans Azure ; 64 est le total brut."),
+    single('net-02-q3', "Quel masque correspond à /22 ?", ["255.255.248.0", "255.255.252.0", "255.255.254.0", "255.255.255.252"], 1, "22 = 8 + 8 + 6 : deux octets à 255, puis 6 bits à 1 dans le 3e octet, soit 11111100 = 128 + 64 + 32 + 16 + 8 + 4 = 252, et 0 pour le dernier octet : 255.255.252.0. 255.255.248.0 est un /21 (5 bits), 255.255.254.0 un /23 (7 bits), 255.255.255.252 un /30."),
+    single('net-02-q4', "Quelle est l'adresse de broadcast du réseau qui contient 10.20.1.68/27 ?", ["10.20.1.63", "10.20.1.95", "10.20.1.96", "10.20.1.255"], 1, "Un /27 contient 2^5 = 32 adresses : les réseaux se suivent par blocs de 32 (0-31, 32-63, 64-95…). 68 tombe dans le bloc 64-95, donc l'adresse réseau est 10.20.1.64 et le broadcast 64 + 32 − 1 = 95 : 10.20.1.95. 10.20.1.63 est le broadcast du bloc précédent, 10.20.1.96 l'adresse réseau du bloc suivant, et 10.20.1.255 serait le broadcast d'un /24."),
+    single('net-02-q5', "Quelle est l'adresse réseau de 10.20.1.132/28 ?", ["10.20.1.0", "10.20.1.112", "10.20.1.128", "10.20.1.132"], 2, "Un /28 contient 2^4 = 16 adresses : blocs de 16 sur le dernier nombre (…, 112-127, 128-143, …). 132 tombe dans 128-143, donc l'adresse réseau est 10.20.1.128 (et le broadcast 10.20.1.143). 10.20.1.132 est l'adresse d'une machine, pas du réseau ; 10.20.1.112 est le bloc précédent ; 10.20.1.0 serait l'adresse réseau d'un /24."),
+    multi('net-02-q6', "Dans le subnet Azure 10.20.1.64/27, quelles sont les deux adresses réservées par Azure ? (Choisis 2 réponses)", ["10.20.1.64", "10.20.1.65", "10.20.1.68", "10.20.1.80"], [0, 1], "Le subnet va de .64 à .95. Azure réserve les 4 premières adresses et la dernière : .64 (adresse réseau), .65 (passerelle par défaut), .66 et .67 (DNS Azure) et .95 (broadcast). .68 est la première adresse utilisable et .80 est aussi utilisable : elles ne sont pas réservées."),
+    single('net-02-q7', "Quelle est la taille minimale d'un subnet dans Azure ?", ["/30", "/29", "/28", "/27"], 1, "Le plus petit subnet Azure est un /29 : 2^3 = 8 adresses, moins les 5 réservées, il reste 3 adresses utilisables. Un /30 n'a que 4 adresses, moins que les 5 qu'Azure réserve : il est refusé. /28 et /27 sont permis mais ne sont pas le minimum."),
+    yesno('net-02-q8', "Tu prépares les subnets du VNet d'Agbo Conseil. Pour chaque affirmation, réponds Oui ou Non.", ["Un subnet /27 offre 27 adresses utilisables dans Azure", "Le masque 255.255.255.240 correspond à /28", "L'adresse 172.32.0.1 fait partie de la plage privée 172.16.0.0/12"], [true, true, false], "1) /27 = 2^5 = 32 adresses, moins 5 réservées = 27 : Oui. 2) 240 = 11110000, soit 4 bits à 1 ; avec les trois 255 (24 bits) cela fait 24 + 4 = 28 : Oui. 3) 172.16.0.0/12 va de 172.16.0.0 à 172.31.255.255 ; en binaire, 32 = 00100000 ne commence pas par 0001 comme 16 à 31 : 172.32.0.1 est publique, donc Non."),
+    single('net-02-q9', "Comment s'écrit en notation CIDR la famille d'adresses privées « toutes les adresses qui commencent par 192.168 » ?", ["192.168.0.0/8", "192.168.0.0/16", "192.168.0.0/24", "192.168.1.0/24"], 1, "Les deux premiers nombres (192 et 168) sont imposés, soit 2 × 8 = 16 bits de partie réseau : 192.168.0.0/16, qui va de 192.168.0.0 à 192.168.255.255 (65 536 adresses). /8 n'imposerait que le 192 ; 192.168.0.0/24 ne couvrirait que 192.168.0.x ; 192.168.1.0/24 est seulement le réseau du bureau, une petite partie de la famille."),
+    order('net-02-q10', "Dans quel ordre trouves-tu l'adresse réseau et le broadcast de 10.20.1.68/27 avec la méthode des blocs ?", ["Calculer les bits machine : 32 − 27 = 5", "Calculer la taille du bloc : 2^5 = 32", "Trouver le bloc qui contient 68 : 64 à 95", "Adresse réseau = début du bloc (10.20.1.64), broadcast = fin du bloc (10.20.1.95)"], "On part du /n pour obtenir le nombre de bits machine (5), on en déduit la taille du bloc (2^5 = 32), on repère le bloc de 32 qui contient 68 (de 64 à 95), et on lit l'adresse réseau au début du bloc et le broadcast à la fin (64 + 32 − 1 = 95).")
   ]
 };
