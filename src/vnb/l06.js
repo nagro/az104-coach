@@ -34,7 +34,7 @@ const f2 = svg(700, 300, 'Arbre de décision : service endpoint ou private endpo
   B(10, 210, 110, 44, ['Private', 'endpoint'], 'ok'));
 
 const f3 = svg(700, 290, 'La résolution DNS d’un private endpoint, en quatre étapes',
-  BX(20, 10, 660, 52, '1. La VM demande : « quelle est l’adresse de stcontoso.blob.core.windows.net ? »', [], 'net') +
+  BX(20, 10, 660, 52, '1. La VM demande l’adresse de stcontoso.blob.core.windows.net', [], 'net') +
   A(350, 62, 350, 80) +
   BX(20, 80, 660, 52, '2. Azure répond d’abord par un alias :', ['stcontoso.privatelink.blob.core.windows.net'], 'box2') +
   A(350, 132, 350, 150) +

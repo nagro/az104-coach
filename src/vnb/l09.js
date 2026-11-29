@@ -5,10 +5,10 @@ const f1 = svg(700, 300, 'Le chemin d’un paquet et l’outil qui contrôle cha
   BX(150, 20, 120, 70, 'Routes', ['système, UDR, VPN'], 'net') +
   BX(290, 20, 120, 70, 'NSG', ['subnet, puis NIC'], 'net') +
   BX(430, 20, 120, 70, 'VM 10.1.1.4', ['pare-feu de l’OS'], 'net') +
-  BX(570, 20, 120, 70, 'Application', ['écoute le port 443 ?'], 'net') +
+  BX(570, 20, 120, 70, 'Application', ['écoute 443 ?'], 'net') +
   A(130, 55, 150, 55) + A(270, 55, 290, 55) + A(410, 55, 430, 55) + A(550, 55, 570, 55) +
-  BX(150, 130, 120, 70, 'Next hop', ['effective routes'], 'ok') +
-  BX(290, 130, 120, 70, 'IP flow verify', ['effective security rules'], 'ok') +
+  BX(145, 130, 130, 70, 'Next hop', ['routes effectives'], 'ok') +
+  BX(285, 130, 130, 70, 'IP flow verify', ['règles effectives'], 'ok') +
   BX(430, 130, 260, 70, 'Packet capture', ['voit les paquets arriver à la VM'], 'ok') +
   L(210, 90, 210, 130, 'dash') + L(350, 90, 350, 130, 'dash') + L(500, 90, 500, 130, 'dash') +
   BX(10, 225, 680, 56, 'Connection troubleshoot / Connection Monitor', ['testent le chemin entier : atteignable ou non, et où ça casse'], 'warn'));

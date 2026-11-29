@@ -1,9 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const lessons = [
-  ...require('./vnb/part1'), ...require('./vnb/part2'),
-  ...require('./vnb/part3'), ...require('./vnb/part4')
-];
+const lessons = ['l06','l07','l08','l09','m01','m02','m03','e01'].map(f => require('./vnb/' + f));
 const out = { module: 'vnb', title: 'Réseau avancé, supervision et examen', domain: 'network', lessons };
 const file = path.join(__dirname, '..', 'content', '06-network-b-monitor.json');
 fs.writeFileSync(file, JSON.stringify(out, null, 2), 'utf8');
@@ -21,8 +18,15 @@ for (const l of j.lessons) {
     if (!/viewBox='/.test(s.svg)) errs.push(l.id + ' viewBox');
   }
   for (const s of l.sections) for (const k of ['html','callout']) if (typeof s[k]==='string' && k==='html' && /\sclass="|style=|<script/.test(s.html)) errs.push(l.id+' html interdit');
-  if (svgs < 2) errs.push(l.id + ' svg<2 (' + svgs + ')');
-  if (l.flashcards.length < 8 || l.flashcards.length > 12) errs.push(l.id + ' flashcards ' + l.flashcards.length);
+  if (svgs < 2 || svgs > 4) errs.push(l.id + ' svg hors 2-4 (' + svgs + ')');
+  if (!(l.sections[0] && l.sections[0].callout === 'recap')) errs.push(l.id + ' recap en 1re section');
+  if (!l.sections.some(s => s.callout === 'retain')) errs.push(l.id + ' retain manquant');
+  if (l.sections.filter(s => s.try).length < 2) errs.push(l.id + ' <2 sections try');
+  if (l.glossary.length < 8) errs.push(l.id + ' glossaire court');
+  if (!l.domain) errs.push(l.id + ' domain');
+  const okTag = /^(p|ul|ol|li|strong|em|code|pre|table|thead|tbody|tr|th|td|br|h4|span|kbd)$/;
+  for (const s of l.sections) for (const m of (s.html || '').matchAll(/<\/?([a-zA-Z0-9]+)/g)) if (!okTag.test(m[1])) errs.push(l.id + ' balise non autorisée <' + m[1] + '> : ' + (s.h || ''));
+  if (l.flashcards.length < 10 || l.flashcards.length > 12) errs.push(l.id + ' flashcards ' + l.flashcards.length);
   if (l.quiz.length < 8 || l.quiz.length > 10) errs.push(l.id + ' quiz ' + l.quiz.length);
   if (l.keyPoints.length < 4 || l.keyPoints.length > 7) errs.push(l.id + ' keyPoints');
   if (l.links.length < 2 || l.links.length > 4) errs.push(l.id + ' links');

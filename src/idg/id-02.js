@@ -37,7 +37,7 @@ module.exports = {
 </ul>
 <p><strong>Exemple déroulé.</strong> L’entreprise active SSPR en mode <em>Selected</em> pour le groupe <code>grp-sspr</code> (pilote), avec <strong>2 méthodes</strong> exigées : Authenticator et e-mail. (1) Brice s’est enregistré la semaine dernière avec ces deux méthodes. (2) Lundi, il clique sur « Mot de passe oublié ». (3) Entra vérifie qu’il est dans <code>grp-sspr</code> : oui. (4) Il valide la notification sur son téléphone, puis saisit le code reçu par e-mail. (5) Il choisit un nouveau mot de passe.</p>
 <p><strong>Erreur fréquente.</strong> Activer SSPR mais oublier l’enregistrement : l’utilisateur n’a aucune méthode à présenter et reste bloqué.</p>
-<p><strong>À savoir.</strong> Les comptes d’administrateurs sont toujours soumis à <strong>deux méthodes</strong> par défaut, sans questions secrètes, quoi que tu configures.</p>` },
+<p><strong>À savoir.</strong> Pour les comptes d’administrateurs, Microsoft impose <strong>au minimum deux méthodes</strong>, sans questions secrètes, quoi que tu configures.</p>` },
     { try: { h: 'Vérifie : SSPR', q: 'Pour que seuls les membres de grp-sspr puissent utiliser SSPR, quelle valeur de « Self service password reset enabled » choisis-tu ? Quelle est la différence avec « All » ?', a: `<p><strong>Selected</strong>, avec le groupe grp-sspr (un seul groupe peut être choisi). <strong>All</strong> ouvre SSPR à tous les utilisateurs de l’annuaire ; <strong>None</strong> le désactive pour tous.</p>` } },
 
     { h: 'Notion 2 : le write-back, quand le compte vient de l’AD DS', html: `<p><strong>Le problème.</strong> Le compte de Brice est <strong>synchronisé</strong> : son mot de passe « officiel » est dans l’AD DS du siège (c’est la source de vérité). Si Brice change son mot de passe dans le cloud via SSPR, l’AD DS ne le sait pas : le mot de passe cloud et le mot de passe de l’AD DS sont différents. Brice peut ouvrir Microsoft 365 mais plus son PC du siège.</p>
@@ -46,7 +46,7 @@ module.exports = {
 <p><strong>Exemple déroulé.</strong> (1) Brice réinitialise via SSPR. (2) Entra enregistre le nouveau mot de passe. (3) Entra Connect, grâce au write-back, l’écrit dans l’AD DS. (4) Brice peut se connecter au cloud ET à son PC du siège avec le même mot de passe.</p>
 <p><strong>Erreur fréquente.</strong> Penser que le write-back est actif par défaut : il se coche dans l’installation d’Entra Connect et dans la section « On-premises integration » de Password reset.</p>` },
     { h: 'Schéma : le parcours d’une réinitialisation', svg: "<svg viewBox='0 0 700 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Brice se prouve par deux méthodes, Entra enregistre le mot de passe, le write-back le renvoie vers l’AD DS'><rect class='box' x='20' y='30' width='130' height='64' rx='8'/><text class='tb tc' x='85' y='58'>Brice</text><text class='ts tc' x='85' y='76'>mot de passe oublié</text><rect class='box2 id' x='190' y='30' width='130' height='64' rx='8'/><text class='tb tc' x='255' y='58'>Entra ID</text><text class='ts tc' x='255' y='76'>Brice est-il autorisé ?</text><rect class='box2 warn' x='360' y='30' width='150' height='64' rx='8'/><text class='tb tc' x='435' y='58'>Preuves</text><text class='ts tc' x='435' y='76'>1 ou 2 méthodes</text><rect class='box2 ok' x='550' y='30' width='130' height='64' rx='8'/><text class='tb tc' x='615' y='58'>Nouveau</text><text class='ts tc' x='615' y='76'>mot de passe</text><path class='arrow' d='M150 62 L190 62' marker-end='url(#arr)'/><path class='arrow' d='M320 62 L360 62' marker-end='url(#arr)'/><path class='arrow' d='M510 62 L550 62' marker-end='url(#arr)'/><rect class='box' x='360' y='160' width='150' height='64' rx='8'/><text class='tb tc' x='435' y='188'>Entra Connect</text><text class='ts tc' x='435' y='206'>write-back</text><rect class='box' x='550' y='160' width='130' height='64' rx='8'/><text class='tb tc' x='615' y='188'>AD DS du siège</text><text class='ts tc' x='615' y='206'>source officielle</text><path class='arrow' d='M615 94 L480 160' marker-end='url(#arr)'/><path class='arrow' d='M510 192 L550 192' marker-end='url(#arr)'/><text class='ts' x='20' y='170'>Sans write-back : mot de passe</text><text class='ts' x='20' y='188'>différent dans le cloud et dans l’AD DS.</text></svg>", caption: 'Lis la rangée du haut de gauche à droite : Brice demande, Entra vérifie qu’il a le droit, il prouve son identité, il reçoit son nouveau mot de passe. La rangée du bas ne concerne que les comptes synchronisés : le nouveau mot de passe repart vers l’AD DS par Entra Connect.' },
-    { callout: 'trap', html: `Piège d’examen : des utilisateurs synchronisés réinitialisent leur mot de passe via SSPR mais ne peuvent pas ouvrir de session sur les serveurs du siège → il manque le <strong>write-back</strong> (Entra Connect, P1/P2). Autres points : SSPR « Selected » = un seul groupe ; les administrateurs sont toujours à 2 méthodes.` },
+    { callout: 'trap', html: `Piège d’examen : des utilisateurs synchronisés réinitialisent leur mot de passe via SSPR mais ne peuvent pas ouvrir de session sur les serveurs du siège → il manque le <strong>write-back</strong> (Entra Connect, P1/P2). Autres points : SSPR « Selected » = un seul groupe ; les administrateurs ont au minimum 2 méthodes imposées.` },
 
     { h: 'Notion 3 : les rôles Entra et la délégation', html: `<p><strong>Le problème.</strong> Carine ne peut pas tout faire toute seule. Mais lui donner les pleins pouvoirs sur l’annuaire à chaque collègue serait imprudent : l’un d’eux pourrait supprimer tous les comptes.</p>
 <p><strong>L’image.</strong> Dans un immeuble, le gardien a la clé du hall, la secrétaire celle des bureaux administratifs, l’électricien celle du local technique. Chacun a la clé de ce dont il a besoin.</p>
@@ -84,7 +84,7 @@ module.exports = {
 <p>Lis le tableau : une ligne = une question, une colonne = un des deux systèmes.</p>
 <table><thead><tr><th></th><th>Rôles Entra</th><th>Rôles Azure (RBAC)</th></tr></thead><tbody>
 <tr><td>Ils protègent…</td><td>L’annuaire : utilisateurs, groupes, domaines</td><td>Les ressources : VM, stockage, réseau</td></tr>
-<tr><td>Où on les attribue</td><td>Entra admin center → Roles and administrators</td><td>Menu « Access control (IAM) » d’un niveau Azure (détaillé à la leçon suivante)</td></tr>
+<tr><td>Où on les attribue</td><td>Entra admin center → Roles and administrators</td><td>Menu « Access control (IAM) » (gestion des accès, détaillée en leçon 3) d’un niveau Azure</td></tr>
 <tr><td>Périmètre possible</td><td>Tout le tenant, ou une AU, ou une application</td><td>Management group, subscription, resource group, ressource</td></tr>
 <tr><td>Exemples</td><td>Global Administrator, User Administrator, Helpdesk Administrator</td><td>Owner (tous les droits), Contributor, Reader (lecture)</td></tr>
 </tbody></table>
@@ -112,7 +112,8 @@ module.exports = {
     { h: 'Aperçu : PIM et accès conditionnel', html: `<p>Deux fonctions à savoir situer. Aucune n’est à configurer dans cette leçon.</p>
 <ul>
 <li><strong>Privileged Identity Management (PIM)</strong> (licence <strong>P2</strong>) : <strong>on ne donne pas un rôle permanent, on le rend « éligible » et la personne l’active quand elle en a besoin, pour une durée limitée</strong> (avec justification, MFA, approbation éventuelle). Carine n’est Global Administrator que 2 heures, quand elle en a besoin, plutôt que tout le temps. Ça marche pour les rôles Entra et les rôles Azure.</li>
-<li><strong>Conditional Access (accès conditionnel)</strong> (licence <strong>P1</strong>) : <strong>des règles « si… alors… » sur les connexions</strong> : « si l’utilisateur se connecte depuis l’extérieur du pays, alors exiger le MFA ». Gratuit et plus simple : les <em>Security defaults</em>, qui imposent des protections de base à tout le monde mais ne se combinent pas avec l’accès conditionnel.</li>
+<li><strong>Conditional Access (accès conditionnel)</strong> (licence <strong>P1</strong>) : <strong>des règles « si… alors… » sur les connexions</strong> : « si l’utilisateur se connecte depuis l’extérieur du pays, alors exiger le MFA ».</li>
+<li><strong>Security defaults</strong> : <strong>un ensemble de protections de base gratuites (dont le MFA pour tous), activable d’un clic.</strong> Ils sont incompatibles avec l’accès conditionnel : on choisit l’un ou l’autre.</li>
 </ul>` },
     { callout: 'aws', html: `Côté AWS : PIM ressemble à l’assomption temporaire de rôles IAM avec approbation ; l’accès conditionnel ressemble aux conditions des politiques IAM, mais appliquées à la connexion (MFA, lieu, appareil).` },
 
@@ -129,7 +130,7 @@ module.exports = {
 
     { callout: 'retain', html: `<ul>
 <li>SSPR : l’utilisateur se dépanne seul après avoir prouvé son identité ; portée None / Selected (un groupe) / All ; 1 ou 2 méthodes.</li>
-<li>MFA = deux preuves de natures différentes ; les administrateurs sont toujours à 2 méthodes.</li>
+<li>MFA = deux preuves de natures différentes ; les administrateurs ont au minimum 2 méthodes imposées.</li>
 <li>Write-back : renvoie le mot de passe du cloud vers l’AD DS, indispensable pour les comptes synchronisés (P1/P2).</li>
 <li>Rôle Entra = permissions sur l’annuaire ; rôle Azure (RBAC) = permissions sur les ressources. Deux systèmes indépendants.</li>
 <li>Une unité administrative limite un rôle Entra à une partie de l’annuaire ; elle ne donne aucun accès Azure.</li>
@@ -140,7 +141,7 @@ module.exports = {
   awsBridge: 'AWS IAM mélange identité et permissions dans un seul service. Chez Microsoft, l’annuaire (Entra) et l’autorisation sur les ressources (Azure RBAC) sont deux systèmes distincts. Les rôles Entra ressemblent aux permissions d’administration de l’identité ; Azure RBAC ressemble aux politiques IAM sur les ressources. Une unité administrative ressemble à une limite de périmètre sur un ensemble d’identités. PIM ressemble aux rôles temporaires assumés.',
   keyPoints: [
     'SSPR : portée None/Selected/All, 1 ou 2 méthodes, write-back pour les comptes synchronisés.',
-    'Les administrateurs sont toujours forcés à 2 méthodes.',
+    'Administrateurs : au minimum 2 méthodes imposées, sans questions secrètes.',
     'Une administrative unit délègue un rôle Entra à une partie de l’annuaire, pas l’accès aux ressources.',
     'Rôles Entra = annuaire ; Azure RBAC = ressources : un Global Admin n’a pas accès aux abonnements par défaut.',
     'Access management for Azure resources donne User Access Administrator au niveau racine.',
@@ -169,7 +170,7 @@ module.exports = {
     steps: [
       'entra.microsoft.com → Identity → Protection → Password reset → Properties : choisis Selected, clique « No groups selected », choisis grp-sspr, Save.',
       'Password reset → Authentication methods : Number of methods required = 2 ; coche Mobile app notification et Email ; Save.',
-      'Ouvre une fenêtre de navigation privée, va sur la page de connexion, clique « Can’t access your account? » avec un membre de grp-sspr et suis les étapes.',
+      'Ouvre une fenêtre de navigation privée, va sur la page de connexion, clique le lien « Can’t access your account? » (le portail de connexion est en anglais : c’est l’équivalent de « Mot de passe oublié ») avec un membre de grp-sspr et suis les étapes.',
       'Identity → Roles & admins → Admin units → Add : nom AU-Parakou, Next, Create.',
       'Ouvre AU-Parakou → Users → Add member : ajoute 2 utilisateurs.',
       'Dans l’AU → Roles and administrators → Helpdesk Administrator → Add assignments : ajoute un utilisateur test (ibrahim). Vérifie qu’il peut réinitialiser un membre de l’AU, pas un autre.',
@@ -189,7 +190,7 @@ module.exports = {
     { q: 'Qu’est-ce qu’une méthode d’authentification ?', a: 'Une façon de prouver son identité : application, SMS, appel, e-mail, question secrète.' },
     { q: 'Que veut dire MFA ?', a: 'Authentification multifacteur : au moins deux preuves de natures différentes.' },
     { q: 'À quoi sert le write-back des mots de passe ?', a: 'Renvoyer le mot de passe changé dans le cloud vers l’AD DS (comptes synchronisés).' },
-    { q: 'Combien de méthodes pour les comptes administrateurs ?', a: 'Toujours 2.' },
+    { q: 'Combien de méthodes pour les comptes administrateurs ?', a: 'Au minimum 2, imposé, sans questions secrètes.' },
     { q: 'À quoi sert une administrative unit ?', a: 'Limiter un rôle Entra à une partie de l’annuaire.' },
     { q: 'Une AU donne-t-elle accès aux ressources Azure ?', a: 'Non.' },
     { q: 'Rôle Entra pour réinitialiser les mots de passe des non-administrateurs ?', a: 'Helpdesk Administrator.' },
@@ -207,6 +208,6 @@ module.exports = {
     { id: 'id-02-q6', type: 'single', q: 'Quelle fonction permet d’exiger le MFA uniquement quand l’utilisateur se connecte depuis l’extérieur du pays ?', choices: ['SSPR', 'Conditional Access (P1)', 'Administrative units', 'Write-back'], answer: 1, explain: 'L’accès conditionnel permet des règles « si le lieu est X, alors exiger le MFA ». SSPR concerne la réinitialisation, les AU la délégation, le write-back la synchronisation du mot de passe.' },
     { id: 'id-02-q7', type: 'multi', q: 'Quelles affirmations sur les rôles sont vraies ? (Choisis 2 réponses)', choices: ['Un rôle Entra s’applique à l’annuaire', 'Un rôle Azure se limite à une administrative unit', 'PIM requiert Entra ID P2', 'Un Global Administrator gère automatiquement les machines virtuelles'], answer: [0, 2], explain: 'Les rôles Entra agissent sur l’annuaire ; PIM demande P2. Une AU limite un rôle Entra, pas un rôle Azure ; un Global Administrator n’a aucun accès Azure par défaut.' },
     { id: 'id-02-q8', type: 'multi', q: 'Quelles affirmations sur les unités administratives sont exactes ? (Choisis 2 réponses)', choices: ['Elles contiennent des objets de l’annuaire', 'Elles donnent des droits sur les ressources Azure', 'Elles limitent la portée d’un rôle Entra', 'Elles remplacent les management groups'], answer: [0, 2], explain: 'Une AU est un conteneur d’objets d’annuaire qui limite la portée d’un rôle Entra. Elle ne donne aucun droit Azure et n’a aucun rapport avec les management groups.' },
-    { id: 'id-02-q9', type: 'yesno', q: 'Cotonou Fret utilise Entra ID P1. Pour chaque énoncé, indique s’il est vrai.', statements: ['Un Global Administrator a automatiquement accès aux ressources de tous les abonnements.', 'Une administrative unit peut limiter la portée d’un rôle Helpdesk Administrator.', 'Les administrateurs sont soumis à une politique SSPR à 2 méthodes.'], answer: [false, true, true], explain: 'Le Global Administrator doit élever son accès pour toucher aux ressources. L’AU limite le périmètre d’un rôle Entra. Les administrateurs ont toujours 2 méthodes.' }
+    { id: 'id-02-q9', type: 'yesno', q: 'Cotonou Fret utilise Entra ID P1. Pour chaque énoncé, indique s’il est vrai.', statements: ['Un Global Administrator a automatiquement accès aux ressources de tous les abonnements.', 'Une administrative unit peut limiter la portée d’un rôle Helpdesk Administrator.', 'Les administrateurs sont soumis à une politique SSPR à 2 méthodes.'], answer: [false, true, true], explain: 'Le Global Administrator doit élever son accès pour toucher aux ressources. L’AU limite le périmètre d’un rôle Entra. Pour les administrateurs, Microsoft impose au minimum 2 méthodes.' }
   ]
 };

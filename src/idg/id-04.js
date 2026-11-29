@@ -53,13 +53,13 @@ module.exports = {
 <pre>{
   "mode": "Indexed",
   "parameters": {
-    "listeRegions": { "type": "Array" }
+    "listOfAllowedLocations": { "type": "Array" }
   },
   "policyRule": {
     "if": {
       "not": {
         "field": "location",
-        "in": "[parameters('listeRegions')]"
+        "in": "[parameters('listOfAllowedLocations')]"
       }
     },
     "then": { "effect": "deny" }
@@ -67,8 +67,9 @@ module.exports = {
 }</pre>
 <ul>
 <li><strong>mode</strong> : <strong>quels types de ressources sont évalués.</strong> <code>Indexed</code> : seulement ceux qui ont une région et des tags ; <code>All</code> : tous, y compris les resource groups et les abonnements.</li>
-<li><strong>parameters</strong> : <strong>les valeurs variables.</strong> Ici <code>listeRegions</code> est une liste, renseignée à l’affectation.</li>
+<li><strong>parameters</strong> : <strong>les valeurs variables.</strong> Ici <code>listOfAllowedLocations</code> est une liste, renseignée à l’affectation.</li>
 <li><strong>policyRule → if</strong> : <strong>la condition.</strong> <code>field: "location"</code> désigne le champ « région » de la ressource ; <code>in</code> teste « fait partie de la liste » ; <code>not</code> inverse. Donc : « si la région n’est PAS dans la liste ».</li>
+<li><strong>[parameters('…')]</strong> : cette écriture signifie « prends ici la valeur du paramètre qui porte ce nom », renseignée à l’affectation.</li>
 <li><strong>then → effect</strong> : <strong>ce que Azure fait quand la condition est vraie.</strong> Ici <code>deny</code> = refuser.</li>
 </ul>
 <p><strong>Lecture complète.</strong> « Si la région de la ressource n’est pas dans la liste autorisée, alors refuser la création. »</p>
@@ -80,10 +81,10 @@ module.exports = {
 <tr><td><strong>Audit</strong></td><td>Laisse faire mais note la ressource comme non conforme</td><td>Le gardien relève l’infraction mais n’intervient pas</td></tr>
 <tr><td><strong>Deny</strong></td><td>Refuse la création ou la modification</td><td>Le barbecue est interdit à l’entrée</td></tr>
 <tr><td><strong>Append</strong></td><td>Ajoute des champs à la création (par ex. une règle réseau)</td><td>On ajoute l’autocollant manquant au passage</td></tr>
-<tr><td><strong>Modify</strong></td><td>Ajoute, change ou retire des propriétés ou des tags, y compris sur l’existant après remédiation</td><td>Le gardien colle l’autocollant lui-même</td></tr>
+<tr><td><strong>Modify</strong></td><td>Ajoute, change ou retire des propriétés ou des tags, y compris sur l’existant après une remédiation (voir plus bas)</td><td>Le gardien colle l’autocollant lui-même</td></tr>
 <tr><td><strong>DeployIfNotExists</strong></td><td>Déploie une ressource liée si elle manque (par ex. un agent de supervision sur chaque VM)</td><td>S’il manque un détecteur de fumée, on en installe un</td></tr>
 <tr><td><strong>AuditIfNotExists</strong></td><td>Note comme non conforme si la ressource liée manque</td><td>On relève l’absence de détecteur sans l’installer</td></tr>
-<tr><td><strong>DenyAction</strong></td><td>Bloque une action précise (par ex. DELETE)</td><td>Interdit de démolir la cloison</td></tr>
+<tr><td><strong>DenyAction</strong></td><td>Bloque une action précise (par ex. DELETE, la suppression)</td><td>Interdit de démolir la cloison</td></tr>
 <tr><td><strong>Disabled</strong></td><td>La règle est désactivée (pour tester)</td><td>Article suspendu</td></tr>
 </tbody></table>
 <p>Une <strong>ressource liée</strong> est une ressource associée à celle qu’on évalue : l’agent de supervision est lié à la VM. <strong>Tag</strong> : une étiquette sous forme nom/valeur posée sur une ressource (<code>CostCenter = 1042</code>) pour la classer ; on la détaille à la leçon suivante.</p>
@@ -124,7 +125,7 @@ module.exports = {
 <li>La tâche utilise la managed identity de l’affectation pour ajouter le tag aux 60 ressources.</li>
 <li>Les nouvelles ressources, elles, reçoivent le tag à la création, sans remédiation.</li>
 </ol>
-<pre>az policy assignment create --name allowed-locations --policy '&lt;idDefinition&gt;' --scope /subscriptions/&lt;idAbonnement&gt; --params '{"listOfAllowedLocations":{"value":["westeurope","francecentral"]}}'\naz policy remediation create --name fix-tags --policy-assignment '&lt;idAffectation&gt;'</pre>
+<pre># Allowed locations (Deny) : aucune identité nécessaire\naz policy assignment create --name allowed-locations --policy '&lt;idDefinition&gt;' --scope /subscriptions/&lt;idAbonnement&gt; --params '{"listOfAllowedLocations":{"value":["westeurope","francecentral"]}}'\n# Inherit a tag (Modify) : identité managée + région de l’identité obligatoires\naz policy assignment create --name inherit-tag --policy '&lt;idDefinitionInheritTag&gt;' --scope /subscriptions/&lt;idAbonnement&gt; --mi-system-assigned --location westeurope --params '{"tagName":{"value":"CostCenter"}}'\n# Donner à cette identité le rôle nécessaire (ici Tag Contributor)\naz role assignment create --assignee-object-id &lt;idIdentiteAffectation&gt; --assignee-principal-type ServicePrincipal --role 'Tag Contributor' --scope /subscriptions/&lt;idAbonnement&gt;\naz policy remediation create --name fix-tags --policy-assignment '&lt;idAffectation&gt;'</pre>
 <p><strong>Erreur fréquente.</strong> Oublier d’attribuer le rôle à la managed identity de l’affectation : la remédiation échoue faute de droits. Le portail propose cette attribution à la création ; en CLI, il faut l’identité (<code>--mi-system-assigned</code>) et le rôle.</p>` },
     { h: 'Schéma : détecter puis corriger', svg: "<svg viewBox='0 0 700 250' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Les ressources non conformes sont listées puis corrigées par une remediation task utilisant la managed identity'><rect class='box' x='20' y='30' width='150' height='70' rx='8'/><text class='tb tc' x='95' y='58'>60 ressources</text><text class='ts tc' x='95' y='78'>existantes sans tag</text><rect class='box2 id' x='230' y='30' width='150' height='70' rx='8'/><text class='tb tc' x='305' y='58'>Évaluation</text><text class='ts tc' x='305' y='78'>~30 min puis 24 h</text><rect class='box2 ko' x='440' y='30' width='130' height='70' rx='8'/><text class='tb tc' x='505' y='58'>Non conformes</text><text class='ts tc' x='505' y='78'>rapport Compliance</text><path class='arrow' d='M170 65 L230 65' marker-end='url(#arr)'/><path class='arrow' d='M380 65 L440 65' marker-end='url(#arr)'/><rect class='box2 warn' x='440' y='150' width='130' height='70' rx='8'/><text class='tb tc' x='505' y='178'>Remediation</text><text class='ts tc' x='505' y='198'>task</text><rect class='box2 ok' x='610' y='150' width='80' height='70' rx='8'/><text class='tb tc' x='650' y='188'>Conforme</text><path class='arrow' d='M505 100 L505 150' marker-end='url(#arr)'/><path class='arrow' d='M570 185 L610 185' marker-end='url(#arr)'/><rect class='box' x='20' y='150' width='360' height='70' rx='8'/><text class='ts' x='32' y='174'>La remediation task agit avec la managed identity</text><text class='ts' x='32' y='192'>de l’affectation : elle doit avoir le bon rôle.</text><text class='ts' x='32' y='210'>Modify / DeployIfNotExists seulement.</text></svg>", caption: 'Lis la rangée du haut de gauche à droite : l’évaluation détecte les ressources non conformes. La rangée du bas montre la correction : la remediation task, qui s’appuie sur la managed identity (encadré à gauche), les rend conformes.' },
     { callout: 'trap', html: `Piège d’examen : <strong>Deny</strong> ne supprime pas l’existant ; <strong>Audit</strong> n’empêche rien ; pour <em>corriger</em> l’existant il faut <strong>Modify</strong> ou <strong>DeployIfNotExists</strong> plus une <strong>remediation task</strong>, avec une managed identity qui a le bon rôle.` },
@@ -141,9 +142,9 @@ module.exports = {
 <ul>
 <li>« Aucune ressource ne doit être créée hors West Europe, même par un Owner » → contrainte sur la configuration, valable pour tous → <strong>Policy</strong> (Allowed locations, Deny).</li>
 <li>« Empêcher Brice de supprimer des VM » → contrainte sur une personne → <strong>RBAC</strong> (ne pas lui donner ce droit).</li>
-<li>« Seules les VM de taille B2s sont permises dans l’abonnement Dev » → contrainte sur la configuration → <strong>Policy</strong> (Allowed virtual machine size SKUs).</li>
+<li>« Seules les VM de taille B2s sont permises dans l’abonnement Dev » → contrainte sur la configuration → <strong>Policy</strong> (Allowed virtual machine size SKUs). Une <strong>SKU</strong> est une référence commerciale d’un produit ; pour une VM, c’est sa taille. <em>B2s</em> est le nom d’une petite taille de VM.</li>
 </ul>` },
-    { callout: 'aws', html: `Côté AWS : Azure Policy ressemble à la fois aux règles AWS Config (détecter la non-conformité) et aux SCP d’AWS Organizations (garde-fous préventifs). Différence piège : une SCP limite ce que les <em>principaux</em> IAM peuvent faire ; Azure Policy limite les <em>propriétés des ressources</em> (région, taille, étiquettes) quel que soit le demandeur.` },
+    { callout: 'aws', html: `Côté AWS : Azure Policy ressemble à la fois à AWS Config (le service AWS qui surveille la configuration des ressources et signale les écarts) et aux SCP (« service control policies » : règles qui limitent ce que peuvent faire les comptes d’une organisation AWS). Différence piège : une SCP limite ce que les <em>principaux</em> IAM peuvent faire ; Azure Policy limite les <em>propriétés des ressources</em> (région, taille, étiquettes) quel que soit le demandeur.` },
 
     { h: 'Un scénario d’examen, étape par étape', html: `<p><strong>Énoncé</strong> : « Cotonou Fret veut qu’aucune ressource ne puisse être créée hors de West Europe et France Central, même par les Owners. Que fais-tu ? Choix : un rôle personnalisé sans droit hors région ; Azure Policy Allowed locations en Deny ; un verrou CanNotDelete ; Azure Policy Allowed locations en Audit. »</p>
 <ol>
@@ -163,7 +164,7 @@ module.exports = {
 <li>Policy = quelle configuration est permise ; RBAC = qui peut agir.</li>
 </ul>` }
   ],
-  awsBridge: 'Les SCP d’AWS Organizations limitent ce que les comptes peuvent faire (préventif) : l’équivalent proche est Azure Policy en Deny sur un management group. Les règles AWS Config détectent la non-conformité : Azure Policy le fait avec Audit et AuditIfNotExists et corrige avec Modify et DeployIfNotExists. Les tag policies ressemblent aux policies « Require a tag » et « Inherit a tag ». Différence piège : une SCP restreint les principaux IAM, Policy Azure restreint les propriétés des ressources quel que soit le demandeur.',
+  awsBridge: 'Les SCP (service control policies d’AWS Organizations) limitent ce que les comptes d’une organisation AWS peuvent faire (préventif) : l’équivalent proche est Azure Policy en Deny sur un management group. Les règles AWS Config (service AWS de surveillance des configurations) détectent la non-conformité : Azure Policy le fait avec Audit et AuditIfNotExists et corrige avec Modify et DeployIfNotExists. Les tag policies ressemblent aux policies « Require a tag » et « Inherit a tag ». Différence piège : une SCP restreint les principaux IAM, Policy Azure restreint les propriétés des ressources quel que soit le demandeur.',
   keyPoints: [
     'Définition → (initiative) → affectation sur un scope, avec paramètres et exclusions.',
     'Effets : Audit note, Deny refuse, Append/Modify ajoutent, DeployIfNotExists déploie.',

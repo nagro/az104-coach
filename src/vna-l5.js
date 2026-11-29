@@ -63,21 +63,21 @@ const base = {
     sec('Zone publique : héberger un domaine dans Azure DNS', `<p><strong>La confusion à éviter.</strong> <strong>Azure DNS n’achète pas de nom de domaine : il l’héberge.</strong> Tu achètes <code>atlanticnegoce.com</code> chez un registrar (le « bureau d’état civil » du nom). Azure DNS est ensuite l’endroit où tu tiens les enregistrements (« le carnet de l’annuaire »). Pour que le monde sache de lire <em>ton</em> carnet, le registrar doit être informé : c’est la <strong>délégation</strong>.</p>
 <p><strong>Définition.</strong> <strong>Une zone DNS publique Azure héberge les enregistrements d’un domaine sur les serveurs de noms d’Azure ; la délégation consiste à dire au registrar « pour ce domaine, interroge ces serveurs-là ».</strong></p>
 <p><strong>Pas à pas.</strong></p>
-<ol>
-<li><strong>Acheter</strong> <code>atlanticnegoce.com</code> chez un registrar. Pour l’instant, les enregistrements NS du registrar pointent vers <em>ses</em> serveurs de noms.</li>
-<li>Dans Azure : <strong>créer la zone DNS</strong> <code>atlanticnegoce.com</code>. Azure lui attribue <strong>quatre</strong> serveurs de noms (enregistrements NS), par exemple <code>ns1-01.azure-dns.com</code>, <code>ns2-01.azure-dns.net</code>, <code>ns3-01.azure-dns.org</code>, <code>ns4-01.azure-dns.info</code> (les noms exacts s’affichent dans la zone). Quatre pour la redondance : si l’un tombe, les autres répondent.</li>
-<li>Dans la zone, <strong>créer les enregistrements</strong> : <code>www</code> de type <code>A</code> → <code>203.0.113.20</code>, TTL 3600 (1 heure).</li>
-<li>Chez le registrar : <strong>remplacer ses serveurs de noms</strong> par les quatre d’Azure. C’est la délégation.</li>
-<li><strong>Attendre</strong> la propagation : les caches gardent l’ancienne réponse jusqu’à l’expiration de leur TTL (de quelques minutes à quelques heures, parfois plus).</li>
-<li><strong>Tester</strong> : <code>nslookup www.atlanticnegoce.com</code> doit renvoyer <code>203.0.113.20</code>.</li>
-</ol>
+<ul>
+<li><strong>Étape 1 : acheter</strong> <code>atlanticnegoce.com</code> chez un registrar. Pour l’instant, les enregistrements NS du registrar pointent vers <em>ses</em> serveurs de noms.</li>
+<li><strong>Étape 2.</strong> Dans Azure : <strong>créer la zone DNS</strong> <code>atlanticnegoce.com</code>. Azure lui attribue <strong>quatre</strong> serveurs de noms (enregistrements NS), par exemple <code>ns1-01.azure-dns.com</code>, <code>ns2-01.azure-dns.net</code>, <code>ns3-01.azure-dns.org</code>, <code>ns4-01.azure-dns.info</code> (les noms exacts s’affichent dans la zone). Quatre pour la redondance : si l’un tombe, les autres répondent.</li>
+<li><strong>Étape 3.</strong> Dans la zone, <strong>créer les enregistrements</strong> : <code>www</code> de type <code>A</code> → <code>203.0.113.20</code>, TTL 3600 (1 heure).</li>
+<li><strong>Étape 4.</strong> Chez le registrar : <strong>remplacer ses serveurs de noms</strong> par les quatre d’Azure. C’est la délégation.</li>
+<li><strong>Étape 5 : attendre</strong> la propagation : les caches gardent l’ancienne réponse jusqu’à l’expiration de leur TTL (de quelques minutes à quelques heures, parfois plus).</li>
+<li><strong>Étape 6 : tester</strong> avec <code>nslookup www.atlanticnegoce.com</code> (nslookup est la commande qui interroge le DNS ; sa forme <code>nslookup nom serveur</code> pose la question à ce serveur précis, sinon à ton DNS par défaut). Elle doit renvoyer <code>203.0.113.20</code>.</li>
+</ul>
 <p><strong>Qui demande quoi, quand un client tape l’adresse ?</strong> (A) Le client demande à son résolveur. (B) Le résolveur demande « qui gère <code>atlanticnegoce.com</code> ? » et obtient la réponse du registrar : « les serveurs d’Azure ». (C) Le résolveur demande à Azure DNS : « <code>www</code> ? », qui répond <code>203.0.113.20</code>.</p>
-<p><strong>Le piège.</strong> Tu as créé la zone et les enregistrements mais le nom ne répond pas ? Tu as oublié l’étape 4 : <strong>mets à jour les NS chez le registrar</strong>.</p>`),
+<p><strong>Le piège.</strong> Tu as créé la zone et les enregistrements mais le nom ne répond pas ? Tu as oublié l’étape 4 de la liste : <strong>mets à jour les NS chez le registrar</strong>.</p>`),
     { h: 'Schéma : la délégation', svg: s1, caption: 'Lecture : en haut, le registrar (à gauche) et la zone Azure DNS (à droite) ; la flèche pointillée est la délégation. En bas, un client interroge un résolveur (A), qui apprend du registrar qu’Azure gère le domaine (B) puis lui demande l’adresse (C).' },
     { callout: 'trap', html: 'Piège d’examen : « La zone <code>contoso.com</code> existe dans Azure DNS mais les clients ne résolvent pas les enregistrements. Que faire ? » Réponse : <strong>mettre à jour les serveurs de noms (NS) chez le registrar</strong> avec ceux d’Azure. Azure DNS ne vend pas de domaine.' },
     tr('Tu as créé la zone <code>atlanticnegoce.com</code> et l’enregistrement <code>www</code> dans Azure DNS, mais <code>nslookup</code> renvoie « domaine inexistant ». Quelle étape manque ?', `<p>La <strong>délégation</strong> : les serveurs de noms du registrar pointent encore vers <em>ses</em> serveurs. Il faut remplacer les NS chez le registrar par les quatre serveurs d’Azure, puis attendre l’expiration des caches (TTL).</p>`),
     sec('Alias record : suivre une ressource Azure, même à l’apex', `<p><strong>Le problème.</strong> Atlantic veut que <code>atlanticnegoce.com</code> (l’apex, sans <code>www</code>) mène à la boutique. Deux solutions qui échouent : un CNAME (interdit à l’apex, rappel) ; un A avec <code>203.0.113.20</code> écrit à la main (s’il faut changer l’IP publique, l’enregistrement est faux).</p>
-<p><strong>Définition.</strong> <strong>Un alias record est un enregistrement A, AAAA ou CNAME qui pointe vers une ressource Azure (une IP publique, ou un service Azure de répartition de trafic web comme Traffic Manager ou Front Door) plutôt que vers une valeur écrite à la main.</strong> Pour cette leçon, retiens simplement : « une ressource Azure qui a une adresse ».</p>
+<p><strong>Définition.</strong> <strong>Un alias record est un enregistrement A, AAAA (nom vers une adresse IPv6, la version plus longue des adresses) ou CNAME qui pointe vers une ressource Azure (une IP publique, ou un service Azure de répartition de trafic web comme Traffic Manager, qui répartit les visiteurs entre plusieurs sites, ou Front Door, une porte d’entrée web mondiale) plutôt que vers une valeur écrite à la main.</strong> Pour cette leçon, retiens simplement : « une ressource Azure qui a une adresse ».</p>
 <ul>
 <li>Il suit les <strong>changements d’adresse</strong> de la ressource.</li>
 <li>Il fonctionne à l’<strong>apex</strong>.</li>
@@ -92,13 +92,13 @@ const base = {
 <li><strong>Auto-registration</strong> : les VM du VNet <strong>inscrivent automatiquement</strong> leur nom dans la zone à leur création (et le retirent à leur suppression).</li>
 </ul>
 <p><strong>Exemple déroulé.</strong></p>
-<ol>
-<li>On crée la zone privée <code>atlantic.internal</code>.</li>
-<li>On lie <code>vnet-boutique</code> avec <strong>auto-registration</strong> activée.</li>
-<li>Les VM déjà dans <code>vnet-boutique</code> et celles qu’on crée ensuite apparaissent dans la zone : <code>vm-web1</code> → <code>10.1.1.4</code>, <code>vm-sql</code> → <code>10.1.2.10</code>.</li>
-<li>On lie <code>vnet-compta</code> en <strong>resolution seule</strong>. <code>vm-compta</code> (<code>10.2.1.4</code>) peut résoudre <code>vm-sql.atlantic.internal</code> et obtenir <code>10.1.2.10</code>, mais ne s’inscrit pas dans la zone.</li>
-<li>Si l’adresse de <code>vm-sql</code> change, l’enregistrement est mis à jour tout seul : les clients ne voient rien.</li>
-</ol>
+<ul>
+<li><strong>Étape 1.</strong> On crée la zone privée <code>atlantic.internal</code>.</li>
+<li><strong>Étape 2.</strong> On lie <code>vnet-boutique</code> avec <strong>auto-registration</strong> activée.</li>
+<li><strong>Étape 3.</strong> Les VM déjà dans <code>vnet-boutique</code> et celles qu’on crée ensuite apparaissent dans la zone : <code>vm-web1</code> → <code>10.1.1.4</code>, <code>vm-sql</code> → <code>10.1.2.10</code>.</li>
+<li><strong>Étape 4.</strong> On lie <code>vnet-compta</code> en <strong>resolution seule</strong>. <code>vm-compta</code> (<code>10.2.1.4</code>) peut résoudre <code>vm-sql.atlantic.internal</code> et obtenir <code>10.1.2.10</code>, mais ne s’inscrit pas dans la zone.</li>
+<li><strong>Étape 5.</strong> Si l’adresse de <code>vm-sql</code> change, l’enregistrement est mis à jour tout seul : les clients ne voient rien.</li>
+</ul>
 <p><strong>Règle d’examen.</strong> <span class='hl'>Un VNet ne peut avoir l’auto-registration qu’avec une seule zone privée</span>, mais il peut être lié en résolution à plusieurs zones, et une zone peut accepter plusieurs VNets.</p>
 <p><strong>Le piège.</strong> Le <strong>peering ne donne pas la résolution de noms</strong> : relier deux VNets les laisse se joindre par adresse, pas par nom.</p>`),
     { h: 'Schéma : zone privée et liens', svg: s2, caption: 'Lecture : en haut, la zone privée et ses enregistrements. En bas, deux VNets liés : celui de gauche inscrit ses VM (auto-registration), celui de droite lit seulement.' },
@@ -112,18 +112,18 @@ const base = {
 <li>les zones privées liées au VNet.</li>
 </ul>
 <p><strong>DNS personnalisé.</strong> Si Atlantic a ses propres serveurs DNS (par exemple l’annuaire Active Directory du bureau), tu définis leurs adresses dans les <strong>paramètres du VNet</strong> (DNS servers : Custom). Les VM les adoptent au renouvellement de leur bail DHCP (un redémarrage suffit). <em>Attention</em> : ton serveur DNS doit alors relayer vers <code>168.63.129.16</code> les noms qu’il ne connaît pas, sinon les zones privées ne sont plus résolues.</p>
-<p><strong>DNS Private Resolver.</strong> Service managé qui évite de gérer des VM DNS : un <em>inbound endpoint</em> (adresse privée dans un subnet) reçoit les questions venues du bureau pour les zones privées d’Azure ; un <em>outbound endpoint</em> avec des <em>forwarding rules</em> envoie les questions d’Azure vers le DNS du bureau.</p>`),
+<p><strong>DNS Private Resolver.</strong> Service managé qui évite de gérer des VM DNS : trois éléments. L’<em>inbound endpoint</em> est une adresse privée dans un subnet du VNet : les serveurs du bureau lui envoient leurs questions sur les zones privées d’Azure. L’<em>outbound endpoint</em> est le point de sortie par lequel Azure envoie des questions vers l’extérieur. Les <em>forwarding rules</em> sont les règles « pour tel domaine, envoie la question à tel serveur » (par exemple le DNS du bureau).</p>`),
     { h: 'Schéma : le chemin d’une requête', svg: s3, caption: 'Lecture : à gauche, la VM. Trait plein : elle interroge 168.63.129.16, qui consulte les zones privées liées, Internet ou les noms internes. En pointillés : si un DNS personnalisé est défini, c’est lui qui est interrogé en premier et qui relaie vers 168.63.129.16.' },
     tr('<code>vm-web1</code> n’a aucun réglage DNS particulier. À quelle adresse envoie-t-elle sa question, et que fait cette adresse pour <code>vm-sql.atlantic.internal</code> ?', `<p>Elle interroge <code>168.63.129.16</code>, le DNS fourni par Azure. Si <code>vnet-boutique</code> est lié à la zone privée <code>atlantic.internal</code>, ce DNS lit la zone et renvoie <code>10.1.2.10</code>.</p>`),
     sec('Private endpoint et zone privatelink', `<p><strong>Le problème.</strong> Atlantic range ses factures dans un compte de stockage <code>stboutique</code>. Avec un <strong>private endpoint</strong> (rappel : une IP privée dans ton subnet qui représente le service), le stockage a une adresse privée, par exemple <code>10.1.2.20</code>. Mais le nom <code>stboutique.blob.core.windows.net</code> est public : il résout vers une adresse <em>publique</em>. Il faut que, depuis le VNet, ce nom résolve vers <code>10.1.2.20</code>.</p>
 <p><strong>La solution.</strong> Une zone DNS privée nommée <code>privatelink.blob.core.windows.net</code>, liée au VNet, qui contient <code>stboutique</code> → <code>10.1.2.20</code>.</p>
 <p><strong>Déroulé.</strong></p>
-<ol>
-<li><code>vm-web1</code> demande <code>stboutique.blob.core.windows.net</code> à <code>168.63.129.16</code>.</li>
-<li>Pour un compte avec private endpoint, le nom public est en réalité un alias (CNAME) vers <code>stboutique.privatelink.blob.core.windows.net</code>.</li>
-<li>Comme le VNet est lié à la zone privée <code>privatelink.blob.core.windows.net</code>, le DNS y trouve <code>stboutique</code> → <code>10.1.2.20</code>.</li>
-<li>La VM se connecte à <code>10.1.2.20</code> : le trafic reste dans le VNet.</li>
-</ol>
+<ul>
+<li><strong>Étape 1.</strong> <code>vm-web1</code> demande <code>stboutique.blob.core.windows.net</code> à <code>168.63.129.16</code>.</li>
+<li><strong>Étape 2.</strong> Pour un compte avec private endpoint, le nom public est en réalité un alias (CNAME) vers <code>stboutique.privatelink.blob.core.windows.net</code>.</li>
+<li><strong>Étape 3.</strong> Comme le VNet est lié à la zone privée <code>privatelink.blob.core.windows.net</code>, le DNS y trouve <code>stboutique</code> → <code>10.1.2.20</code>.</li>
+<li><strong>Étape 4.</strong> La VM se connecte à <code>10.1.2.20</code> : le trafic reste dans le VNet.</li>
+</ul>
 <p>Sans cette zone liée, l’étape 3 n’existe pas : la VM reçoit l’adresse publique.</p>
 <table><thead><tr><th>Service</th><th>Zone privée à lier</th></tr></thead><tbody>
 <tr><td>Blob Storage</td><td><code>privatelink.blob.core.windows.net</code></td></tr>

@@ -91,14 +91,14 @@ const base = {
     { h: 'Schéma : routes système et paquets', svg: s1, caption: 'Lecture : à gauche, la table de routes du subnet (vert : le VNet ; rouge : None). À droite, cinq paquets et la route retenue pour chacun : le plus long préfixe gagne.' },
     tr('Pourquoi un paquet vers <code>10.1.3.9</code> (une adresse libre de <code>vnet-boutique</code>) n’est-il pas abandonné par la route <code>10.0.0.0/8 → None</code> ?', `<p>Parce que <code>10.1.3.9</code> est dans <code>10.1.0.0/16</code> (route Virtual network) <strong>et</strong> dans <code>10.0.0.0/8</code> (None). Le <code>/16</code> est plus long donc plus précis : il l’emporte. Le paquet reste dans le VNet (et s’il n’y a personne à cette adresse, il se perd, mais ce n’est pas une affaire de route).</p>`),
     sec('Routes apprises par BGP', `<p>La route du bureau (<code>192.168.10.0/24</code>) n’a pas été saisie à la main. La passerelle VPN la connaît par <strong>BGP</strong> : un protocole par lequel un routeur annonce à un autre « voici les réseaux que je sais atteindre ». Azure ajoute ces routes aux subnets. Tu retiens : <em>routes BGP = apprises automatiquement d’une passerelle</em>.</p>`),
-    sec('Les UDR : écrire tes propres routes', `<p><strong>Le problème.</strong> Atlantic veut que tout ce qui sort de la boutique passe d’abord par un pare-feu pour inspection. La route système <code>0.0.0.0/0 → Internet</code> envoie le trafic directement dehors. Il faut la remplacer.</p>
+    sec('Les UDR : écrire tes propres routes', `<p><strong>Le problème.</strong> Atlantic veut que tout ce qui sort de la boutique passe d’abord par un pare-feu pour inspection. La route système <code>0.0.0.0/0 → Internet</code> envoie le trafic directement dehors. On ne la supprime pas : on écrit une UDR de même préfixe, qui l’emporte.</p>
 <p><strong>Définition.</strong> <strong>Une UDR (User-Defined Route) est une route que tu écris. Elle se range dans une <em>route table</em> (ressource Azure) que tu associes à un ou plusieurs subnets (pas à une NIC) ; un subnet n’a qu’une route table.</strong> Chaque ligne a : un nom, un préfixe, un <em>next hop type</em> et, selon le type, une adresse de prochain saut.</p>
 <p><strong>Les types de prochain saut, chacun avec un cas :</strong></p>
 <table><thead><tr><th>Next hop type</th><th>Ce que ça veut dire</th><th>Cas dans Atlantic</th></tr></thead><tbody>
 <tr><td><strong>Virtual appliance</strong></td><td>Envoyer à une VM réseau (NVA) ou à Azure Firewall, par son IP privée.</td><td><code>0.0.0.0/0</code> → <code>10.0.2.4</code> : tout passe par le pare-feu virtuel.</td></tr>
-<tr><td><strong>Virtual network gateway</strong></td><td>Envoyer à la passerelle VPN/ExpressRoute.</td><td><code>0.0.0.0/0</code> → passerelle : tout le trafic Internet repasse par le bureau (<em>forced tunneling</em>, pour que l’inspection se fasse au bureau).</td></tr>
+<tr><td><strong>Virtual network gateway</strong></td><td>Envoyer à la passerelle VPN ou ExpressRoute (liaison privée dédiée vers Azure, sans passer par Internet).</td><td><code>0.0.0.0/0</code> → passerelle : tout le trafic Internet repasse par le bureau (<em>forced tunneling</em>, pour que l’inspection se fasse au bureau).</td></tr>
 <tr><td><strong>Virtual network</strong></td><td>Garder le paquet dans le VNet.</td><td>Une UDR large envoie <code>10.1.0.0/16</code> au pare-feu, mais <code>10.1.1.0/24</code> → Virtual network laisse passer <code>snet-web</code> directement.</td></tr>
-<tr><td><strong>Internet</strong></td><td>Sortir directement.</td><td>Même avec <code>0.0.0.0/0</code> → pare-feu, le service de visio <code>203.0.113.0/24</code> sort direct pour ne pas être ralenti.</td></tr>
+<tr><td><strong>Internet</strong></td><td>Sortir directement.</td><td>Même avec <code>0.0.0.0/0</code> → pare-feu, le service de visio <code>192.0.2.0/24</code> (adresse fictive d’exemple) sort direct pour ne pas être ralenti.</td></tr>
 <tr><td><strong>None</strong></td><td>Jeter le paquet.</td><td><code>10.2.0.0/16</code> → None sur <code>snet-web</code> : le web ne peut pas joindre la compta.</td></tr>
 </tbody></table>
 <p>Quelle route est retenue en cas d’égalité de préfixe ? <span class='hl'>UDR, puis route BGP, puis route système.</span> Exemple : le peering ajoute une route système <code>10.2.0.0/16</code> ; ton UDR <code>10.2.0.0/16 → None</code> a le même préfixe : l’UDR gagne, le trafic est abandonné.</p>`),
@@ -111,7 +111,7 @@ const base = {
 <li>Y ajouter la route <code>to-internet</code> : préfixe <code>0.0.0.0/0</code>, next hop type <strong>Virtual appliance</strong>, adresse <code>10.0.2.4</code>.</li>
 <li>Associer <code>rt-boutique</code> au subnet <code>snet-web</code>.</li>
 <li>Sur la NIC de <code>vm-nva</code>, activer <strong>IP forwarding</strong> (voir plus bas), et aussi dans le système d’exploitation (sous Linux, <code>net.ipv4.ip_forward=1</code>).</li>
-<li>Vérifier que le peering permet le passage du trafic relayé (<em>Allow forwarded traffic</em>, leçon 2, sur le lien du VNet qui reçoit le trafic relayé).</li>
+<li>Pour cette sortie vers Internet, <em>Allow forwarded traffic</em> (leçon 2) n’est pas nécessaire : le paquet part de <code>vm-web1</code> elle-même. Il le devient si le pare-feu relaie vers un autre spoke : par exemple de la boutique vers la compta, on le coche sur le lien <code>compta-vers-hub</code> (côté compta, qui reçoit le trafic relayé).</li>
 </ol>
 <p><strong>Le chemin du paquet, étape par étape.</strong> <code>vm-web1</code> (<code>10.1.1.4</code>) envoie un paquet à <code>8.8.8.8</code>.</p>
 <ol>
@@ -184,11 +184,15 @@ const base = {
       'Network Watcher > Next hop : VM = vm-a, Source IP = 10.0.1.4, Destination IP = 10.0.2.4. Le résultat doit montrer Virtual appliance et l’IP de vm-nva.',
       'vm-a > Networking > NIC > Effective routes : retrouve la route User a-vers-b et les routes Default du VNet.'
     ],
-    cli: `# 1) Le VNet et ses trois subnets
+    cli: `# 0) Le VNet et ses trois subnets
 az group create -n rg-lab-route -l westeurope
 az network vnet create -g rg-lab-route -n vnet-lab --address-prefixes 10.0.0.0/16 --subnet-name snet-a --subnet-prefixes 10.0.1.0/24
 az network vnet subnet create -g rg-lab-route --vnet-name vnet-lab -n snet-b --address-prefixes 10.0.2.0/24
 az network vnet subnet create -g rg-lab-route --vnet-name vnet-lab -n snet-nva --address-prefixes 10.0.3.0/24
+# 1b) Prérequis : les trois VM sans IP publique (leurs NIC s'appelleront vm-aVMNic, vm-bVMNic, vm-nvaVMNic)
+az vm create -g rg-lab-route -n vm-a --image Ubuntu2204 --size Standard_B1s --vnet-name vnet-lab --subnet snet-a --public-ip-address "" --nsg "" --admin-username azureuser --generate-ssh-keys
+az vm create -g rg-lab-route -n vm-b --image Ubuntu2204 --size Standard_B1s --vnet-name vnet-lab --subnet snet-b --public-ip-address "" --nsg "" --admin-username azureuser --generate-ssh-keys
+az vm create -g rg-lab-route -n vm-nva --image Ubuntu2204 --size Standard_B1s --vnet-name vnet-lab --subnet snet-nva --public-ip-address "" --nsg "" --admin-username azureuser --generate-ssh-keys
 # 2) La route table et la route UDR : vers snet-b, passer par vm-nva (10.0.3.4)
 az network route-table create -g rg-lab-route -n rt-a
 az network route-table route create -g rg-lab-route --route-table-name rt-a -n a-vers-b --address-prefix 10.0.2.0/24 --next-hop-type VirtualAppliance --next-hop-ip-address 10.0.3.4

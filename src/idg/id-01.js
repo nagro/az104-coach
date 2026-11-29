@@ -48,6 +48,7 @@ module.exports = {
 
     { h: 'Notion 2 : membre ou invité ?', html: `<p><strong>Le problème.</strong> Aïcha est une employée de Cotonou Fret. Marie travaille pour un cabinet d’audit : elle doit lire un rapport financier, mais elle n’est pas employée de l’entreprise. Tu ne veux pas lui créer un compte complet avec un mot de passe que tu devrais gérer.</p>
 <p><strong>L’image.</strong> Un employé a un badge permanent. Un visiteur reçoit un badge « visiteur » à l’accueil, limité à certaines pièces, et il garde sa propre carte d’identité dans sa poche. L’analogie s’arrête là : le visiteur numérique prouve son identité auprès de <em>son</em> organisation, pas auprès de la tienne.</p>
+<p>Dans la fiche d’un utilisateur, un champ appelé <strong>User type</strong> indique cette distinction : il vaut <code>Member</code> ou <code>Guest</code>.</p>
 <p><strong>Définitions.</strong></p>
 <ul>
 <li><strong>Membre (Member)</strong> : <strong>un compte qui appartient à ton organisation</strong> (employé, administrateur). Son mot de passe est géré chez toi.</li>
@@ -114,7 +115,7 @@ module.exports = {
 <p><strong>Exemple déroulé.</strong> On veut que <code>grp-finance</code> contienne tous les gens du service Finance.</p>
 <ol>
 <li>On crée un groupe Security avec <em>Membership type</em> = <strong>Dynamic User</strong>.</li>
-<li>On écrit la règle : <code>(user.department -eq "Finance")</code>. Lis-la : « l’attribut department de l’utilisateur est égal à Finance ». <code>-eq</code> veut dire « égal à ».</li>
+<li>On écrit la règle : <code>(user.department -eq "Finance")</code>. Lis-la : « l’attribut department de l’utilisateur est égal à Finance ». <code>-eq</code> veut dire « égal à ». Dans l’éditeur de règles du portail, tu choisis l’opérateur <em>Equals</em> : c’est la même chose, que le portail écrit ensuite <code>-eq</code> dans la syntaxe des règles.</li>
 <li>Entra parcourt les fiches : celle d’Aïcha a Department = Finance, elle entre dans le groupe.</li>
 <li>Six mois plus tard, un administrateur change son Department en Ventes. Entra recalcule : la règle n’est plus vraie, Aïcha sort du groupe, automatiquement.</li>
 </ol>
@@ -133,7 +134,7 @@ module.exports = {
 <p><strong>Qui peut inviter ?</strong> Un réglage de l’organisation, <strong>External collaboration settings</strong> (menu <em>External Identities</em>), décide qui a le droit d’inviter : tout le monde y compris les invités ; les membres et les administrateurs ayant le rôle <em>Guest Inviter</em> (un petit rôle dédié) ; seulement les administrateurs. On peut aussi limiter les domaines (liste d’autorisation ou de refus).</p>
 <p><strong>Droits d’un invité.</strong> Par défaut, un invité a peu de droits dans l’annuaire : il ne peut pas lister les autres utilisateurs, par exemple. C’est un réglage, « Guest user access restrictions ».</p>
 <pre>New-MgInvitation -InvitedUserEmailAddress marie@gbedo-audit.com -InviteRedirectUrl https://myapps.microsoft.com</pre>` },
-    { callout: 'aws', html: `Côté AWS : un invité B2B ressemble à un accès « d’un autre compte » (un rôle assumé depuis un compte étranger), mais ici l’invité est une vraie fiche dans ton annuaire : tu peux la mettre dans des groupes et lui attribuer des droits comme à un employé.` },
+    { callout: 'aws', html: `Côté AWS : un invité B2B ressemble à un accès « d’un autre compte » (un compte AWS qui autorise des identités d’un autre compte AWS à utiliser l’un de ses rôles), mais ici l’invité est une vraie fiche dans ton annuaire : tu peux la mettre dans des groupes et lui attribuer des droits comme à un employé.` },
 
     { h: 'Notion 6 : licences et « usage location »', html: `<p><strong>Le problème.</strong> Aïcha existe dans l’annuaire, mais elle n’a ni boîte mail ni Word en ligne. Ces services s’obtiennent avec une <strong>licence</strong>.</p>
 <p><strong>L’image.</strong> La fiche du client à l’hôtel ne suffit pas pour avoir le petit-déjeuner : il faut le ticket « petit-déjeuner inclus ». La licence est ce ticket.</p>
@@ -160,7 +161,7 @@ module.exports = {
 <ul>
 <li>Groupe assigné : les membres sont ajoutés à la main, donc pas automatique. Éliminé.</li>
 <li>Groupe Microsoft 365 assigné avec un script : trop d’effort pour un besoin déjà couvert. Éliminé.</li>
-<li>Unité administrative (on la verra à la leçon suivante) : elle sert à déléguer l’administration, pas à calculer des membres. Éliminé.</li>
+<li>Unité administrative (on la verra à la leçon suivante) : elle sert à déléguer un rôle d’administration sur un sous-ensemble de l’annuaire ; ce n’est pas elle qui remplit un groupe d’après une règle. Éliminé.</li>
 </ul>
 <p><strong>4. Réponse</strong> : groupe de sécurité, Membership type Dynamic User, règle sur <code>user.department</code>.</p>` },
 
@@ -238,7 +239,7 @@ module.exports = {
     { q: 'Où règle-t-on qui peut inviter des externes ?', a: 'External collaboration settings (External Identities).' }
   ],
   quiz: [
-    { id: 'id-01-q1', type: 'single', q: 'Cotonou Fret veut que tous les utilisateurs dont le département est Ventes rejoignent automatiquement le groupe grp-ventes, et le quittent s’ils changent de département. Que configures-tu ?', choices: ['Un groupe Security avec appartenance Assigned', 'Un groupe Security avec appartenance Dynamic User (Entra ID P1)', 'Un groupe Microsoft 365 avec appartenance Assigned et un script', 'Une unité administrative'], answer: 1, explain: 'Le besoin est « automatique selon un attribut » : c’est une appartenance dynamique, avec une règle sur l’attribut department et une licence P1. Assigned oblige à ajouter les membres à la main. Le script est un effort inutile. Une unité administrative sert à déléguer l’administration, pas à calculer des membres.' },
+    { id: 'id-01-q1', type: 'single', q: 'Cotonou Fret veut que tous les utilisateurs dont le département est Ventes rejoignent automatiquement le groupe grp-ventes, et le quittent s’ils changent de département. Que configures-tu ?', choices: ['Un groupe Security avec appartenance Assigned', 'Un groupe Security avec appartenance Dynamic User (Entra ID P1)', 'Un groupe Microsoft 365 avec appartenance Assigned et un script', 'Une unité administrative'], answer: 1, explain: 'Le besoin est « automatique selon un attribut » : c’est une appartenance dynamique, avec une règle sur l’attribut department et une licence P1. Assigned oblige à ajouter les membres à la main. Le script est un effort inutile. Une unité administrative délègue un rôle d’administration sur un sous-ensemble de l’annuaire : ce n’est pas le mécanisme qui remplit automatiquement un groupe d’après une règle.' },
     { id: 'id-01-q2', type: 'single', q: 'Tu attribues une licence Microsoft 365 à un nouvel utilisateur et l’opération échoue. Quelle propriété est probablement manquante ?', choices: ['Manager', 'Usage location', 'Job title', 'Alternate email'], answer: 1, explain: 'Microsoft doit connaître le pays d’utilisation avant d’attribuer une licence ; c’est l’usage location. Manager, Job title et Alternate email sont facultatifs.' },
     { id: 'id-01-q3', type: 'single', q: 'Un utilisateur a été supprimé par erreur il y a 12 jours. Que fais-tu ?', choices: ['Le recréer, il retrouvera ses groupes', 'Le restaurer depuis Deleted users', 'Ouvrir un ticket Microsoft', 'Rien : il est supprimé définitivement'], answer: 1, explain: 'Un utilisateur supprimé reste restaurable 30 jours dans Deleted users, avec ses attributs et ses groupes. 12 jours est dans le délai. Recréer produit un nouvel objet qui ne retrouve pas ses accès.' },
     { id: 'id-01-q4', type: 'single', q: 'Tu dois créer 200 comptes utilisateurs à partir d’une liste fournie par les ressources humaines, avec le MINIMUM d’effort. Que choisis-tu ?', choices: ['Créer chaque utilisateur dans le portail', 'Bulk create avec un fichier CSV', 'Bulk invite', 'Installer Entra Connect'], answer: 1, explain: 'Bulk create crée des comptes membres à partir d’un fichier CSV. Bulk invite crée des invités externes. Entra Connect copie un AD DS existant, ce qui n’est pas le cas ici.' },

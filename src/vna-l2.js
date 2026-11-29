@@ -79,7 +79,7 @@ const base = {
 <p><strong>Définition.</strong> <strong>Non transitif veut dire : si A est relié à B et B est relié à C, A n’est pas relié à C. Chaque peering ne relie que ses deux extrémités.</strong></p>
 <p><strong>Exemple déroulé.</strong> A = <code>vnet-boutique</code>, B = <code>vnet-hub</code>, C = <code>vnet-compta</code>. <code>vm-web1</code> (<code>10.1.1.4</code>) envoie un paquet à <code>vm-compta</code> (<code>10.2.1.4</code>).</p>
 <ol>
-<li>Azure cherche la route dans <code>vnet-boutique</code>. Les routes présentes : <code>10.1.0.0/16</code> (le VNet lui-même), <code>10.0.0.0/16</code> (peering vers le hub) et les routes système de base (rappel : <code>0.0.0.0/0</code> vers Internet, <code>10.0.0.0/8</code> vers « None », qui jette le paquet).</li>
+<li>Azure cherche la route dans <code>vnet-boutique</code>. Les routes présentes : <code>10.1.0.0/16</code> (le VNet lui-même), <code>10.0.0.0/16</code> (peering vers le hub) et les routes système de base (routes de base posées par Azure, expliquées en leçon 4 ; retiens seulement que le prochain saut « None » jette le paquet).</li>
 <li><code>10.2.1.4</code> n’est ni dans <code>10.1.0.0/16</code> ni dans <code>10.0.0.0/16</code>. Il tombe dans <code>10.0.0.0/8</code> (le plus précis qui le contient) : prochain saut <strong>None</strong>.</li>
 <li>Le paquet est <strong>jeté</strong>. Pourquoi ? Parce que <code>vnet-boutique</code> n’apprend que les plages de ses voisins <em>directs</em> : la plage <code>10.2.0.0/16</code> du voisin du voisin n’est jamais ajoutée.</li>
 </ol>
@@ -104,17 +104,18 @@ const base = {
     sec('Les réglages d’un lien de peering', `<p>Chaque lien a quatre cases. Lis le tableau : « la première ligne dit ce que fait la case et dans quel cas on la coche ».</p>
 <table><thead><tr><th>Réglage</th><th>Ce qu’il fait</th><th>Dans le fil rouge</th></tr></thead><tbody>
 <tr><td>Allow virtual network access</td><td>Laisse les ressources des deux VNets se parler. Coché par défaut.</td><td>Coché : sinon le peering ne sert à rien.</td></tr>
-<tr><td>Allow forwarded traffic</td><td>Accepte du trafic <em>relayé</em> : un paquet qui n’a pas été créé dans le VNet voisin mais qu’un pare-feu virtuel y a fait suivre. Se coche sur le lien du VNet qui reçoit ce trafic.</td><td>Nécessaire quand un pare-feu du hub relaie du trafic de la boutique vers la compta (leçon 4).</td></tr>
+<tr><td>Allow forwarded traffic</td><td>Accepte du trafic <em>relayé</em> : un paquet qui n’a pas été créé dans le VNet voisin mais qu’un pare-feu virtuel y a fait suivre. Se coche sur le lien du VNet qui reçoit ce trafic.</td><td>Nécessaire quand un pare-feu du hub relaie du trafic de la boutique vers la compta : on le coche sur le lien <code>compta-vers-hub</code>, côté compta, qui reçoit le trafic relayé (leçon 4).</td></tr>
 <tr><td>Allow gateway transit</td><td>Le VNet autorise son voisin à utiliser sa passerelle VPN.</td><td>Sur le hub.</td></tr>
 <tr><td>Use remote gateways</td><td>Le VNet utilise la passerelle de son voisin.</td><td>Sur chaque spoke.</td></tr>
 </tbody></table>`),
     sec('Peering ou VPN entre deux VNets ?', `<p>Tu peux aussi relier deux VNets par une passerelle VPN à chaque bout (un « VPN VNet-to-VNet »). Quand choisir quoi ?</p>
-<table><thead><tr><th></th><th>Peering</th><th>VPN VNet-to-VNet</th></tr></thead><tbody>
+<table><thead><tr><th>Critère</th><th>Peering</th><th>VPN VNet-to-VNet</th></tr></thead><tbody>
 <tr><td>Chemin</td><td>Réseau interne de Microsoft</td><td>Tunnel chiffré (IPsec) via deux passerelles</td></tr>
 <tr><td>Débit et latence</td><td>Élevés / faible</td><td>Limités par la taille des passerelles</td></tr>
 <tr><td>Coût</td><td>Trafic facturé</td><td>Heures de passerelle + trafic</td></tr>
 <tr><td>Mise en place</td><td>Simple, aucun appareil</td><td>Une passerelle de chaque côté</td></tr>
 </tbody></table>
+<p>IPsec est le protocole standard qui chiffre le trafic d’un tunnel VPN.</p>
 <p>Règle d’examen : <strong>le plus simple et le moins cher = peering</strong> ; <strong>chiffrement IPsec exigé</strong> = VPN.</p>`),
     { callout: 'trap', html: 'Piège d’examen : si tu ajoutes un espace d’adresses à un VNet déjà relié, le voisin ne le sait pas automatiquement. Il faut <strong>synchroniser</strong> le peering (bouton <em>Sync</em>) pour qu’il apprenne la nouvelle plage.' },
     { callout: 'aws', html: 'Côté AWS : le VPC peering est aussi non transitif. Pour un hub, AWS utilise plutôt un <strong>Transit Gateway</strong>. Azure fait un hub avec peering + gateway transit, ou <strong>Virtual WAN</strong> pour la version managée. La notion de « use remote gateways » n’existe pas dans le VPC peering AWS.' },
@@ -158,9 +159,9 @@ const base = {
       'Portail : crée le Resource Group rg-lab-peer (West Europe).',
       'Virtual networks > Create : vnet-boutique, 10.1.0.0/16, subnet snet-web 10.1.1.0/24. Crée de même vnet-compta, 10.2.0.0/16, subnet snet-app 10.2.1.0/24.',
       'Virtual machines > Create : vm-web1 dans vnet-boutique/snet-web et vm-compta dans vnet-compta/snet-app (Ubuntu, taille B1s, authentification par mot de passe, Public IP = None ; ports entrants : None).',
-      'vnet-boutique > Peerings > Add. Remote virtual network summary : Peering link name = boutique-vers-compta ; choisis vnet-compta. Local virtual network summary : Peering link name = compta-vers-boutique. Laisse « Allow access » coché et Create (le portail crée les deux liens).',
+      'vnet-boutique > Peerings > Add. Local virtual network summary (côté vnet-boutique) : Peering link name = boutique-vers-compta. Remote virtual network summary (côté vnet-compta) : Peering link name = compta-vers-boutique ; choisis vnet-compta comme réseau distant. Laisse « Allow access » coché et Create (le portail crée les deux liens).',
       'Regarde la colonne Peering status : Initiated quelques secondes, puis Connected.',
-      'Pour tester sans IP publique : vm-web1 > Connect > Bastion (ou « Run command » > RunShellScript) et lance ping -c 3 10.2.1.4. La réponse prouve que le chemin existe (le ping peut être bloqué par défaut : autorise ICMP via NSG au besoin).',
+      'Pour tester sans IP publique : vm-web1 > Run command > RunShellScript, et lance ping -c 3 10.2.1.4. La réponse prouve que le chemin existe. Le NSG par défaut laisse passer le ping entre VNets reliés (règle AllowVnetInBound, leçon 3) ; ce qui le bloque souvent est le pare-feu de l’OS de la VM (surtout Windows).',
       'Crée un troisième VNet vnet-conflit en 10.1.5.0/24 puis tente un peering avec vnet-boutique : le portail refuse (plages qui se chevauchent).'
     ],
     cli: `# 1) Deux VNets aux plages différentes
