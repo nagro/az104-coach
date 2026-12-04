@@ -13,7 +13,7 @@ const sb = {
 };
 sb.window = sb; sb.document.documentElement = mk();
 vm.createContext(sb);
-vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip,genSubnet,gradeQ,rateCard,INTERVALS,mergeStates,normalize,readiness,pickDaily,buildExam,lessonView,route,prepQ,renderQ,b64enc,b64dec,ghBase,streak,dayStatus,mountWidget,examChart,renderSection,defState};', sb);
+vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip,genSubnet,gradeQ,rateCard,INTERVALS,mergeStates,normalize,readiness,pickDaily,buildExam,lessonView,route,prepQ,renderQ,b64enc,b64dec,ghBase,streak,dayStatus,mountWidget,examChart,renderSection,defState,splitLesson,partsOf,projectEnd,parseSSE,makeExam,answerCompact,compactText,nextStep,progressInfo,completePart,rngFor,mulberry32,addDays,today,projMessage};', sb);
 (async () => {
   await new Promise(r => setTimeout(r, 300));
   const T = sb.__t, assert = require('assert');
@@ -50,10 +50,53 @@ vm.runInContext(js + '\n;globalThis.__t={VIEWS,C,S:()=>S,cidrInfo,parseCidr,n2ip
   const rhost = { append() { } };
   T.lessonView(mk(), '__test'); T.renderSection({ try: { q: 'q', a: 'a' } }, rhost); T.renderSection({ callout: 'retain', html: 'x' }, rhost);
   delete T.C.lessons.__test;
+  // ---- v3 : decoupage en parties
+  let nParts = 0, maxRead = 0;
+  Object.keys(T.C.lessons).forEach(id => {
+    const l = T.C.lessons[id], ps = T.splitLesson(l); nParts += ps.length;
+    assert.ok(ps.length >= 2, id + ' : au moins une partie de lecture + le bilan');
+    ps.slice(0, -1).forEach((p, k) => { maxRead = Math.max(maxRead, p.minutes); assert.ok(p.sections.length > 0, id + ' partie ' + (k + 1) + ' vide'); assert.ok(p.minutes <= 20, id + ' partie ' + (k + 1) + ' : ' + p.minutes + ' min'); });
+    (l.sections || []).forEach(sec => { if (sec.callout === 'recap') assert.ok(ps[0].sections.indexOf(sec) >= 0, id + ' : recap hors partie 1'); if (sec.callout === 'retain') assert.ok(ps[ps.length - 1].sections.indexOf(sec) >= 0, id + ' : retain hors derniere partie'); });
+    ps.slice(0, -1).forEach((p, k) => { const f = p.sections[0]; if (k > 0) assert.ok(f && !f.try && !f.callout && (f.html || f.svg), id + ' partie ' + (k + 1) + ' commence par try/callout'); });
+    assert.equal(ps[ps.length - 1].kind, 'final'); assert.ok(ps[ps.length - 1].title.indexOf('Bilan') === 0);
+    const all = ps.reduce((a, p) => a.concat(p.sections), []); assert.equal(all.length, (l.sections || []).length, id + ' : sections perdues ou dupliquees');
+  });
+  console.log('parties:', nParts, 'pour', Object.keys(T.C.lessons).length, 'lecons ; partie de lecture la plus longue :', maxRead, 'min');
+  // projection de fin
+  const t0 = '2026-12-04', actOf = (n, v) => { const o = {}; for (let i = 0; i < n; i++) o[T.addDays(t0, -i)] = { min: v }; return o; };
+  let pj = T.projectEnd({ today: t0, activity: actOf(7, 60), goalMin: 30, daysPerWeek: 5, remainMin: 300, examDate: '2026-12-24' }); assert.equal(pj.status, 'ahead'); assert.equal(pj.source, 'real');
+  pj = T.projectEnd({ today: t0, activity: actOf(4, 20), goalMin: 30, daysPerWeek: 5, remainMin: 600, examDate: '2026-12-24' }); assert.equal(pj.status, 'behind'); assert.ok(pj.end > '2026-12-24');
+  pj = T.projectEnd({ today: t0, activity: {}, goalMin: 35, daysPerWeek: 7, remainMin: 175, examDate: '2026-12-10' }); assert.equal(pj.source, 'goal'); assert.equal(pj.end, '2026-12-09'); assert.equal(pj.status, 'ontrack');
+  pj = T.projectEnd({ today: t0, activity: actOf(2, 50), goalMin: 0, daysPerWeek: 5, remainMin: 100, examDate: '2026-12-24' }); assert.equal(pj.status, 'none');
+  assert.equal(T.projectEnd({ today: t0, activity: {}, goalMin: 30, daysPerWeek: 5, remainMin: 0, examDate: '2026-12-24' }).status, 'done');
+  ['done', 'none', 'ahead', 'ontrack', 'behind'].forEach(st => { const msg = T.projMessage({ status: st, end: '2026-12-29' }); assert.ok(!/retard|rattrapage|échec/i.test(msg)); });
+  // parseur SSE OpenAI
+  const sse = 'data: {"choices":[{"delta":{"content":"Bon"}}]}\n\ndata: {"choices":[{"delta":{"content":"jour"}}]}\n\ndata: [DONE]\n\ndata: {"choices":[{"del';
+  const ps1 = T.parseSSE(sse); assert.equal(ps1.text, 'Bonjour'); assert.equal(ps1.done, true); assert.equal(ps1.rest, 'data: {"choices":[{"del');
+  assert.equal(T.parseSSE('data: {"choices":[{"delta":{}}]}\n').text, '');
+  // fusion des parties
+  const pa = T.normalize({ updatedAt: 1, lessons: { x: { parts: [0, 1] } } }), pb = T.normalize({ updatedAt: 2, lessons: { x: { parts: [1, 2], lastPart: 2 } } });
+  const pm = T.mergeStates(pa, pb); assert.deepEqual(pm.lessons.x.parts, [0, 1, 2]); assert.equal(pm.lessons.x.lastPart, 2);
+  // etat : parties et prochaine etape
+  const lid0 = T.C.order[0], np0 = T.partsOf(lid0).length;
+  assert.equal(T.nextStep().id, lid0); assert.equal(T.nextStep().k, 0);
+  T.completePart(lid0, 0); assert.equal(T.nextStep().k, 1); assert.ok(!S.lessons[lid0].done);
+  for (let k = 1; k < np0; k++) T.completePart(lid0, k); assert.ok(S.lessons[lid0].done); assert.notEqual(T.nextStep().id, lid0);
+  const pg = T.progressInfo(); assert.ok(pg.partsDone >= np0 && pg.lessonsDone >= 1);
+  // examen avec code de serie : deterministe
+  const e1 = T.makeExam(50, 'SAM05'), e2 = T.makeExam(50, ' sam05 '), e3 = T.makeExam(50, 'ZED99');
+  const ids = e => e.qs.map(q => q.id).join(','), perms = e => e.pqs.map(p => (p.perm || []).join('')).join('|');
+  assert.equal(ids(e1), ids(e2)); assert.equal(perms(e1), perms(e2)); assert.notEqual(ids(e1), ids(e3));
+  assert.notEqual(ids(T.makeExam(50, ''))  + perms(T.makeExam(50, '')), ids(T.makeExam(50, '')) + perms(T.makeExam(50, '')) + 'x');
+  const r1 = T.mulberry32(42), r2 = T.mulberry32(42); assert.equal(r1(), r2());
+  const txt = T.compactText('SAM05', e1.pqs.slice(0, 3).map((pq, i) => ({ pq: pq, a: pq.q.type === 'single' ? pq.perm[1] : pq.q.type === 'multi' ? [pq.perm[0], pq.perm[2]] : pq.q.type === 'yesno' ? pq.q.answer.slice() : pq.perm.slice(), conf: ['sure', 'unsure', null][i] })));
+  assert.ok(/^SAM05 · Q1:/.test(txt) && txt.indexOf('Q3:') > 0, txt); console.log('exemple de reponses copiees :', txt);
+  // mots bannis de l'interface
+  fs.readdirSync(path.join(__dirname, 'parts')).forEach(f => { const t = fs.readFileSync(path.join(__dirname, 'parts', f), 'utf8'); const mm = t.match(/retard|rattrapage|échec/i); assert.ok(!mm, f + ' contient « ' + (mm && mm[0]) + ' »'); });
   // rendu des vues avec le faux DOM
   S.onboarded = true; S.lessons[Object.keys(T.C.lessons)[0]] = { done: true, quizScore: .8 };
   for (const v of Object.keys(T.VIEWS)) T.VIEWS[v](mk());
-  Object.keys(T.C.lessons).forEach(id => T.lessonView(mk(), id));
+  Object.keys(T.C.lessons).forEach(id => { T.lessonView(mk(), id); T.lessonView(mk(), id + '-p2'); T.lessonView(mk(), id + '-p99'); });
   const n = Object.keys(T.C.lessons).length; console.log('vues et', n, 'lecons rendues sans erreur');
   console.log('daily', T.pickDaily(10).length, 'exam', T.buildExam(50).length, 'readiness', T.readiness().toFixed(3));
   T.buildExam(50).forEach(pq => { const p = T.prepQ(pq); T.renderQ(p).get(); });

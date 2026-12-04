@@ -45,11 +45,11 @@ function stmtListHtml(q) {
 }
 
 /* ================= quiz engine ================= */
-function prepQ(q) {
+function prepQ(q, rng) {
   const pq = { q: q };
-  if (q.type === 'single' || q.type === 'multi') pq.perm = shuffle(q.choices.map((_, i) => i));
+  if (q.type === 'single' || q.type === 'multi') pq.perm = shuffle(q.choices.map((_, i) => i), rng);
   else if (q.type === 'order') {
-    let p, n = 0; do { p = shuffle(q.items.map((_, i) => i)); n++; } while (q.items.length > 1 && n < 20 && p.every((v, i) => v === i));
+    let p, n = 0; do { p = shuffle(q.items.map((_, i) => i), rng); n++; } while (q.items.length > 1 && n < 20 && p.every((v, i) => v === i));
     pq.perm = p;
   }
   return pq;

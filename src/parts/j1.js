@@ -43,7 +43,7 @@ const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); ret
 const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 864e5);
 const fmtDate = s => parseD(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function shuffle(a, rng) { a = a.slice(); rng = rng || Math.random; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function wsample(items, wf, n) {
   const pool = items.map(x => ({ x, w: Math.max(0.01, wf(x)) })), out = [];
   while (out.length < n && pool.length) {
@@ -53,6 +53,11 @@ function wsample(items, wf, n) {
   }
   return out;
 }
+/* générateur pseudo-aléatoire déterministe (code de série de l'examen blanc) */
+function hashStr(str) { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
+function mulberry32(a) { return function () { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const normCode = c => String(c || '').trim().toUpperCase().slice(0, 24);
+const rngFor = code => { const c = normCode(code); return c ? mulberry32(hashStr(c)) : Math.random; };
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const strip = html => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent; };
 const fmtDur = s => { s = Math.max(0, Math.round(s)); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
@@ -78,7 +83,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 let DEVICE = lsGet(LS_DEV); if (!DEVICE) { DEVICE = rid(); lsSet(LS_DEV, DEVICE); }
 function defState() {
-  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
+  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 45, daysPerWeek: 5, focusMin: 20, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
 }
 function normalize(o) {
   const d = defState(); if (!o || typeof o !== 'object') return d;
@@ -100,6 +105,7 @@ function mergeStates(a, b) {
     if (!x || !y) { m.lessons[id] = x || y; return; }
     m.lessons[id] = Object.assign({}, o.lessons[id], n.lessons[id], {
       done: !!(x.done || y.done), doneAt: Math.max(x.doneAt || 0, y.doneAt || 0) || undefined,
+      parts: Array.from(new Set((x.parts || []).concat(y.parts || []))).sort((p, q) => p - q), lastPart: (n.lessons[id] || {}).lastPart,
       quizScore: Math.max(x.quizScore || 0, y.quizScore || 0), recallDone: !!(x.recallDone || y.recallDone), visits: Math.max(x.visits || 0, y.visits || 0)
     });
   });
@@ -115,7 +121,7 @@ function mergeStates(a, b) {
   const days = new Set(Object.keys(a.activity).concat(Object.keys(b.activity)));
   days.forEach(d => {
     const x = a.activity[d] || {}, y = b.activity[d] || {};
-    m.activity[d] = { min: Math.max(x.min || 0, y.min || 0), cards: Math.max(x.cards || 0, y.cards || 0), q: Math.max(x.q || 0, y.q || 0) };
+    m.activity[d] = { min: Math.max(x.min || 0, y.min || 0), cards: Math.max(x.cards || 0, y.cards || 0), q: Math.max(x.q || 0, y.q || 0), blocks: Math.max(x.blocks || 0, y.blocks || 0) };
   });
   m.journal = Object.assign({}, o.journal, n.journal);
   m.updatedAt = Math.max(a.updatedAt, b.updatedAt);
@@ -130,7 +136,7 @@ function commit() {
 }
 function addActivity(o) {
   const d = today(), a = S.activity[d] || (S.activity[d] = { min: 0, cards: 0, q: 0 });
-  a.min = (a.min || 0) + (o.min || 0); a.cards = (a.cards || 0) + (o.cards || 0); a.q = (a.q || 0) + (o.q || 0);
+  a.min = (a.min || 0) + (o.min || 0); a.blocks = (a.blocks || 0) + (o.blocks || 0); a.cards = (a.cards || 0) + (o.cards || 0); a.q = (a.q || 0) + (o.q || 0);
 }
 function dayActive(d) { const a = S.activity[d]; return !!a && ((a.min || 0) > 0 || (a.cards || 0) > 0 || (a.q || 0) > 0); }
 function streak() {
@@ -139,7 +145,7 @@ function streak() {
 }
 
 /* ================= sync (fournisseurs : claude | github | local) ================= */
-const LS_GH = 'az104coach.github', LS_API = 'az104coach.apikey', LS_MODEL = 'az104coach.model';
+const LS_GH = 'az104coach.github', LS_API = 'az104coach.apikey', LS_MODEL = 'az104coach.model', LS_TUTOR = 'az104coach.tutor', LS_KEY_PREFIX = 'az104coach.key.', LS_SOUND = 'az104coach.sound';
 const ghCfg = () => { try { return JSON.parse(lsGet(LS_GH) || 'null') || {}; } catch (e) { return {}; } };
 let provider = 'local', dbRef = null, syncTimer = null, writing = false, dirty = false, lastJson = '', syncState = 'local', syncErr = '', onRemoteApplied = null, ghSha = null, pollTimer = null;
 const PNAME = { claude: 'Claude', github: 'GitHub', local: '' };
@@ -281,17 +287,76 @@ async function loadContent() {
   C.order = seq;
 }
 const dayDate = n => addDays(S.startDate, n - 1);
-function curDay() { const n = (C.plan && C.plan.days ? C.plan.days.length : 25); return clamp(diffDays(today(), S.startDate) + 1, 1, n); }
-function dayLessons(d) { return ((C.plan.days[d - 1] || {}).lessons || []).filter(id => C.lessons[id]); }
+/* découpage d'une leçon en parties de lecture (~10-15 min) + bilan */
+const wordCount = html => { const t = String(html || '').replace(/<[^>]*>/g, ' ').trim(); return t ? t.split(/\s+/).length : 0; };
+function secMinutes(sec) {
+  let m = wordCount(sec.html) / 160 + wordCount(sec.caption) / 160;
+  if (sec.svg) m += 2; if (sec.try) m += 2 + (wordCount(sec.try.q) + wordCount(sec.try.a)) / 160; if (sec.widget) m += 3;
+  return m;
+}
+function splitLesson(lesson) {
+  const secs = lesson.sections || [], recap = [], tail = [], body = [];
+  secs.forEach(s => { if (s.callout === 'recap') recap.push(s); else if (s.callout === 'retain') tail.push(s); else body.push(s); });
+  const groupMin = i => { let m = secMinutes(body[i]); for (let k = i + 1; k < body.length && !body[k].h; k++) m += secMinutes(body[k]); return m; };
+  const parts = []; let cur = { sections: recap.slice(), min: recap.reduce((a, s) => a + secMinutes(s), 0) + wordCount(lesson.hook) / 160 + 0.5 };
+  body.forEach((s, i) => {
+    const sm = secMinutes(s);
+    const content = !s.try && !s.callout && !s.widget && (s.html || s.svg);
+    if (cur.sections.length && content && ((s.h && cur.min + groupMin(i) > 15) || cur.min + sm > 20)) { parts.push(cur); cur = { sections: [], min: 0 }; }
+    cur.sections.push(s); cur.min += sm;
+  });
+  if (cur.sections.length || !parts.length) parts.push(cur);
+  if (parts.length > 1 && parts[parts.length - 1].min < 4 && parts[parts.length - 2].min + parts[parts.length - 1].min <= 18) { const l = parts.pop(), p = parts[parts.length - 1]; p.sections = p.sections.concat(l.sections); p.min += l.min; }
+  const out = parts.map((p, k) => {
+    const hs = p.sections.find(s => !s.try && !s.callout && (s.html || s.svg));
+    return { title: k === 0 ? lesson.title : (hs && hs.h ? hs.h : 'Partie ' + (k + 1)), sections: p.sections, minutes: Math.max(1, Math.round(p.min)), kind: 'read' };
+  });
+  const nq = (lesson.quiz || []).length;
+  out.push({ title: 'Bilan : rappel actif + quiz', sections: tail, minutes: 5 + Math.round(nq * 0.75), kind: 'final' });
+  return out;
+}
+const partsOf = id => { const l = C.lessons[id]; if (!l) return []; return l._parts || (l._parts = splitLesson(l)); };
 function lessonDone(id) { return !!(S.lessons[id] && S.lessons[id].done); }
+function partDone(id, k) { const st = S.lessons[id]; return !!st && (st.done || (st.parts || []).indexOf(k) >= 0); }
+function nextPartIdx(id) { const n = partsOf(id).length; for (let k = 0; k < n; k++) if (!partDone(id, k)) return k; return -1; }
+function nextStep() {
+  for (const id of C.order) { if (!lessonDone(id)) { const k = nextPartIdx(id); return { id: id, k: k < 0 ? 0 : k, part: partsOf(id)[k < 0 ? 0 : k] }; } }
+  return null;
+}
+function dayOfLesson(id) { const ds = C.plan.days || []; for (let i = 0; i < ds.length; i++) if ((ds[i].lessons || []).indexOf(id) >= 0) return i + 1; return ds.length; }
+function curDay() { const n = (C.plan && C.plan.days ? C.plan.days.length : 25), s = nextStep(); return s ? clamp(dayOfLesson(s.id), 1, n) : n; }
+function dayLessons(d) { return ((C.plan.days[d - 1] || {}).lessons || []).filter(id => C.lessons[id]); }
 function dayStatus(n) {
-  const day = C.plan.days[n - 1], ls = dayLessons(n), date = dayDate(n), cur = curDay();
-  let st;
-  if (ls.length) { const dn = ls.filter(lessonDone).length; st = dn === ls.length ? 'done' : dn > 0 ? 'part' : null; }
-  else if (day.mock) st = S.exams.some(e => diffDays(ymd(new Date(e.at)), date) >= 0) ? 'done' : null;
-  else st = dayActive(date) ? 'done' : null;
-  if (!st) st = diffDays(today(), date) > 0 ? 'late' : 'todo';
-  return st;
+  const day = C.plan.days[n - 1], ls = dayLessons(n), cur = curDay();
+  if (ls.length) { const dn = ls.filter(lessonDone).length; return dn === ls.length ? 'done' : (dn > 0 || n === cur ? 'part' : 'todo'); }
+  if (day.mock) return S.exams.length ? 'done' : (n === cur ? 'part' : 'todo');
+  return n < cur ? 'done' : n === cur ? 'part' : 'todo';
+}
+function progressInfo() {
+  let ld = 0, pd = 0, pt = 0;
+  C.order.forEach(id => { const n = partsOf(id).length; pt += n; if (lessonDone(id)) { ld++; pd += n; } else pd += ((S.lessons[id] || {}).parts || []).filter(k => k < n).length; });
+  return { lessonsDone: ld, lessonsTotal: C.order.length, partsDone: pd, partsTotal: pt };
+}
+function remainingMin() { let m = 0; C.order.forEach(id => partsOf(id).forEach((p, k) => { if (!partDone(id, k)) m += p.minutes; })); return m; }
+/* projection de fin de programme (fonction pure) */
+function projectEnd(o) {
+  const t = o.today, act = o.activity || {}; let tot = 0, days = 0;
+  for (let i = 0; i < 7; i++) { const a = act[addDays(t, -i)]; if (a && (a.min || 0) > 0) { tot += a.min; days++; } }
+  const real = days >= 3, rate = real ? tot / 7 : (o.goalMin || 0) * (o.daysPerWeek || 5) / 7;
+  const r = { rate: rate, source: real ? 'real' : 'goal', remainMin: o.remainMin };
+  if (o.remainMin <= 0) { r.status = 'done'; return r; }
+  if (rate <= 0) { r.status = 'none'; return r; }
+  r.end = addDays(t, Math.ceil(o.remainMin / rate)); const gap = diffDays(o.examDate, r.end);
+  r.status = gap < 0 ? 'behind' : gap >= 3 ? 'ahead' : 'ontrack'; return r;
+}
+const projection = () => projectEnd({ today: today(), activity: S.activity, goalMin: S.dailyGoalMin, daysPerWeek: S.daysPerWeek, remainMin: remainingMin(), examDate: S.examDate });
+function completePart(id, k) {
+  const st = S.lessons[id] || (S.lessons[id] = {}), ps = partsOf(id), p = ps[k]; if (!p) return false;
+  const was = (st.parts || []).indexOf(k) >= 0 || st.done;
+  st.parts = Array.from(new Set((st.parts || []).concat([k]))).sort((a, b) => a - b); st.lastPart = k;
+  if (!was && BLK.phase !== 'focus') addActivity({ min: p.minutes });
+  if (!st.done && ps.every((_, i) => st.parts.indexOf(i) >= 0)) { st.done = true; st.doneAt = Date.now(); addLessonCards(id); }
+  commit(); return !!st.done;
 }
 const lessonDomain = id => (C.lessons[id] || {})._domain || 'prereq';
 function lessonMastery(id) {

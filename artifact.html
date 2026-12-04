@@ -64,7 +64,7 @@ button{cursor:pointer}
 main{min-width:0;padding-bottom:96px}
 @media (min-width:900px){
  .shell{display:grid;grid-template-columns:210px minmax(0,1fr);column-gap:28px}
- .topbar{grid-column:1/3}
+ .topbar,.focusbar{grid-column:1/3}
  #nav{position:sticky;top:12px;align-self:start;flex-direction:column;border:0;background:none;padding:0;z-index:1}
  #nav a,#nav button.nv{flex-direction:row;justify-content:flex-start;gap:10px;font-size:.95rem;padding:8px 10px;min-height:44px}
  #nav a.on{background:var(--acc-bg)}
@@ -94,7 +94,7 @@ label{display:block}
 .lrow{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--dc,var(--line));background:var(--card);text-decoration:none;color:var(--fg);min-height:48px;margin-bottom:8px}
 .lrow .t{font-weight:600}
 .stat{font-size:.78rem;padding:1px 8px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
-.stat.done{color:var(--good);border-color:var(--good)}.stat.late{color:var(--bad);border-color:var(--bad)}
+.stat.done{color:var(--good);border-color:var(--good)}
 .big{font:700 2.2rem "Space Grotesk",Inter,sans-serif;line-height:1}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .kpi{border-left:3px solid var(--acc);padding:4px 10px}
@@ -112,7 +112,9 @@ label{display:block}
 .try .try-ans{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
 .try .try-ans[hidden]{display:none}
 .callout p:first-child{margin-top:0}.callout p:last-child{margin-bottom:0}
-.prose table,.tw table{border-collapse:collapse;width:100%}
+.prose table,.tw table{border-collapse:collapse;width:max-content;min-width:100%}
+.prose table,.prose th,.prose td,.tw th,.tw td{word-break:normal;overflow-wrap:normal}
+.prose td,.prose th,.tw td,.tw th{max-width:22em}
 .prose th,.prose td,.tw th,.tw td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 .prose th,.tw th{background:var(--bg2)}
 .tw,.prose table{display:block;overflow-x:auto;max-width:100%}
@@ -166,7 +168,7 @@ svg .tc{text-anchor:middle}
 .pday b{font:700 1.1rem "Space Grotesk",Inter,sans-serif}
 .pday small{font-size:.68rem;color:var(--mut);line-height:1.15;overflow:hidden;max-height:2.4em}
 .pday.done{border-color:var(--good);background:var(--good-bg)}.pday.part{border-color:var(--warn);background:var(--warn-bg)}
-.pday.late{border-color:var(--bad);background:var(--bad-bg)}.pday.cur{outline:3px solid var(--acc)}
+.pday.cur{outline:3px solid var(--acc)}
 .pday.sel{box-shadow:inset 0 -4px 0 var(--acc)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .tabs button{min-height:44px;padding:0 14px;background:var(--card);border:1px solid var(--line)}
@@ -199,11 +201,24 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 .pal button{width:44px;height:44px;border:1px solid var(--line);background:var(--card);position:relative}
 .pal button.a{background:var(--acc-bg);border-color:var(--acc)}.pal button.m{border-color:var(--warn);box-shadow:inset 0 -4px 0 var(--warn)}.pal button.c{outline:3px solid var(--acc)}
 .ovl{max-width:640px;margin:20px auto}
+.focusbar{position:sticky;top:0;z-index:15;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;background:var(--acc-bg);border:1px solid var(--acc);padding:6px 12px;margin-bottom:12px;font-size:.9rem}
+.focusbar[hidden]{display:none}
+.focusbar input[type=text]{flex:1 1 200px;min-width:0}
+.focusbar .mono{font-size:1.1rem}
+.ptoc{display:grid;gap:6px;margin:10px 0}
+.ptoc a{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;font-size:.9rem}
+.ptoc a>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.ptoc a.cur{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.ptoc a.ok{border-color:var(--good)}
+.pause{border:1px solid var(--acc);background:var(--acc-bg);padding:14px;margin:16px 0}
+.chk-inline{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk-inline input{width:20px;height:20px;flex:none}
 .onb #nav,.onb #more{display:none!important}
 </style>
 <svg id="defs-svg" aria-hidden="true" focusable="false"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="am" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 <div id="app"><div class="shell">
 <header class="topbar"><div class="brand"><i></i><span>AZ-104 Coach</span></div><span class="pill" id="pill">Local</span></header>
+<div id="focusbar" class="focusbar" role="status" hidden></div>
 <nav id="nav" aria-label="Navigation principale"></nav>
 <div id="more"></div>
 <main id="main" tabindex="-1"></main>
@@ -254,7 +269,7 @@ const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); ret
 const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 864e5);
 const fmtDate = s => parseD(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function shuffle(a, rng) { a = a.slice(); rng = rng || Math.random; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function wsample(items, wf, n) {
   const pool = items.map(x => ({ x, w: Math.max(0.01, wf(x)) })), out = [];
   while (out.length < n && pool.length) {
@@ -264,6 +279,11 @@ function wsample(items, wf, n) {
   }
   return out;
 }
+/* générateur pseudo-aléatoire déterministe (code de série de l'examen blanc) */
+function hashStr(str) { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
+function mulberry32(a) { return function () { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const normCode = c => String(c || '').trim().toUpperCase().slice(0, 24);
+const rngFor = code => { const c = normCode(code); return c ? mulberry32(hashStr(c)) : Math.random; };
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const strip = html => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent; };
 const fmtDur = s => { s = Math.max(0, Math.round(s)); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
@@ -289,7 +309,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 let DEVICE = lsGet(LS_DEV); if (!DEVICE) { DEVICE = rid(); lsSet(LS_DEV, DEVICE); }
 function defState() {
-  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 90, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
+  return { v: 1, updatedAt: 0, deviceId: DEVICE, startDate: '2026-11-30', examDate: '2026-12-24', dailyGoalMin: 45, daysPerWeek: 5, focusMin: 20, onboarded: false, resetAt: 0, lessons: {}, cards: {}, answers: [], exams: [], activity: {}, journal: {} };
 }
 function normalize(o) {
   const d = defState(); if (!o || typeof o !== 'object') return d;
@@ -311,6 +331,7 @@ function mergeStates(a, b) {
     if (!x || !y) { m.lessons[id] = x || y; return; }
     m.lessons[id] = Object.assign({}, o.lessons[id], n.lessons[id], {
       done: !!(x.done || y.done), doneAt: Math.max(x.doneAt || 0, y.doneAt || 0) || undefined,
+      parts: Array.from(new Set((x.parts || []).concat(y.parts || []))).sort((p, q) => p - q), lastPart: (n.lessons[id] || {}).lastPart,
       quizScore: Math.max(x.quizScore || 0, y.quizScore || 0), recallDone: !!(x.recallDone || y.recallDone), visits: Math.max(x.visits || 0, y.visits || 0)
     });
   });
@@ -326,7 +347,7 @@ function mergeStates(a, b) {
   const days = new Set(Object.keys(a.activity).concat(Object.keys(b.activity)));
   days.forEach(d => {
     const x = a.activity[d] || {}, y = b.activity[d] || {};
-    m.activity[d] = { min: Math.max(x.min || 0, y.min || 0), cards: Math.max(x.cards || 0, y.cards || 0), q: Math.max(x.q || 0, y.q || 0) };
+    m.activity[d] = { min: Math.max(x.min || 0, y.min || 0), cards: Math.max(x.cards || 0, y.cards || 0), q: Math.max(x.q || 0, y.q || 0), blocks: Math.max(x.blocks || 0, y.blocks || 0) };
   });
   m.journal = Object.assign({}, o.journal, n.journal);
   m.updatedAt = Math.max(a.updatedAt, b.updatedAt);
@@ -341,7 +362,7 @@ function commit() {
 }
 function addActivity(o) {
   const d = today(), a = S.activity[d] || (S.activity[d] = { min: 0, cards: 0, q: 0 });
-  a.min = (a.min || 0) + (o.min || 0); a.cards = (a.cards || 0) + (o.cards || 0); a.q = (a.q || 0) + (o.q || 0);
+  a.min = (a.min || 0) + (o.min || 0); a.blocks = (a.blocks || 0) + (o.blocks || 0); a.cards = (a.cards || 0) + (o.cards || 0); a.q = (a.q || 0) + (o.q || 0);
 }
 function dayActive(d) { const a = S.activity[d]; return !!a && ((a.min || 0) > 0 || (a.cards || 0) > 0 || (a.q || 0) > 0); }
 function streak() {
@@ -350,7 +371,7 @@ function streak() {
 }
 
 /* ================= sync (fournisseurs : claude | github | local) ================= */
-const LS_GH = 'az104coach.github', LS_API = 'az104coach.apikey', LS_MODEL = 'az104coach.model';
+const LS_GH = 'az104coach.github', LS_API = 'az104coach.apikey', LS_MODEL = 'az104coach.model', LS_TUTOR = 'az104coach.tutor', LS_KEY_PREFIX = 'az104coach.key.', LS_SOUND = 'az104coach.sound';
 const ghCfg = () => { try { return JSON.parse(lsGet(LS_GH) || 'null') || {}; } catch (e) { return {}; } };
 let provider = 'local', dbRef = null, syncTimer = null, writing = false, dirty = false, lastJson = '', syncState = 'local', syncErr = '', onRemoteApplied = null, ghSha = null, pollTimer = null;
 const PNAME = { claude: 'Claude', github: 'GitHub', local: '' };
@@ -492,17 +513,76 @@ async function loadContent() {
   C.order = seq;
 }
 const dayDate = n => addDays(S.startDate, n - 1);
-function curDay() { const n = (C.plan && C.plan.days ? C.plan.days.length : 25); return clamp(diffDays(today(), S.startDate) + 1, 1, n); }
-function dayLessons(d) { return ((C.plan.days[d - 1] || {}).lessons || []).filter(id => C.lessons[id]); }
+/* découpage d'une leçon en parties de lecture (~10-15 min) + bilan */
+const wordCount = html => { const t = String(html || '').replace(/<[^>]*>/g, ' ').trim(); return t ? t.split(/\s+/).length : 0; };
+function secMinutes(sec) {
+  let m = wordCount(sec.html) / 160 + wordCount(sec.caption) / 160;
+  if (sec.svg) m += 2; if (sec.try) m += 2 + (wordCount(sec.try.q) + wordCount(sec.try.a)) / 160; if (sec.widget) m += 3;
+  return m;
+}
+function splitLesson(lesson) {
+  const secs = lesson.sections || [], recap = [], tail = [], body = [];
+  secs.forEach(s => { if (s.callout === 'recap') recap.push(s); else if (s.callout === 'retain') tail.push(s); else body.push(s); });
+  const groupMin = i => { let m = secMinutes(body[i]); for (let k = i + 1; k < body.length && !body[k].h; k++) m += secMinutes(body[k]); return m; };
+  const parts = []; let cur = { sections: recap.slice(), min: recap.reduce((a, s) => a + secMinutes(s), 0) + wordCount(lesson.hook) / 160 + 0.5 };
+  body.forEach((s, i) => {
+    const sm = secMinutes(s);
+    const content = !s.try && !s.callout && !s.widget && (s.html || s.svg);
+    if (cur.sections.length && content && ((s.h && cur.min + groupMin(i) > 15) || cur.min + sm > 20)) { parts.push(cur); cur = { sections: [], min: 0 }; }
+    cur.sections.push(s); cur.min += sm;
+  });
+  if (cur.sections.length || !parts.length) parts.push(cur);
+  if (parts.length > 1 && parts[parts.length - 1].min < 4 && parts[parts.length - 2].min + parts[parts.length - 1].min <= 18) { const l = parts.pop(), p = parts[parts.length - 1]; p.sections = p.sections.concat(l.sections); p.min += l.min; }
+  const out = parts.map((p, k) => {
+    const hs = p.sections.find(s => !s.try && !s.callout && (s.html || s.svg));
+    return { title: k === 0 ? lesson.title : (hs && hs.h ? hs.h : 'Partie ' + (k + 1)), sections: p.sections, minutes: Math.max(1, Math.round(p.min)), kind: 'read' };
+  });
+  const nq = (lesson.quiz || []).length;
+  out.push({ title: 'Bilan : rappel actif + quiz', sections: tail, minutes: 5 + Math.round(nq * 0.75), kind: 'final' });
+  return out;
+}
+const partsOf = id => { const l = C.lessons[id]; if (!l) return []; return l._parts || (l._parts = splitLesson(l)); };
 function lessonDone(id) { return !!(S.lessons[id] && S.lessons[id].done); }
+function partDone(id, k) { const st = S.lessons[id]; return !!st && (st.done || (st.parts || []).indexOf(k) >= 0); }
+function nextPartIdx(id) { const n = partsOf(id).length; for (let k = 0; k < n; k++) if (!partDone(id, k)) return k; return -1; }
+function nextStep() {
+  for (const id of C.order) { if (!lessonDone(id)) { const k = nextPartIdx(id); return { id: id, k: k < 0 ? 0 : k, part: partsOf(id)[k < 0 ? 0 : k] }; } }
+  return null;
+}
+function dayOfLesson(id) { const ds = C.plan.days || []; for (let i = 0; i < ds.length; i++) if ((ds[i].lessons || []).indexOf(id) >= 0) return i + 1; return ds.length; }
+function curDay() { const n = (C.plan && C.plan.days ? C.plan.days.length : 25), s = nextStep(); return s ? clamp(dayOfLesson(s.id), 1, n) : n; }
+function dayLessons(d) { return ((C.plan.days[d - 1] || {}).lessons || []).filter(id => C.lessons[id]); }
 function dayStatus(n) {
-  const day = C.plan.days[n - 1], ls = dayLessons(n), date = dayDate(n), cur = curDay();
-  let st;
-  if (ls.length) { const dn = ls.filter(lessonDone).length; st = dn === ls.length ? 'done' : dn > 0 ? 'part' : null; }
-  else if (day.mock) st = S.exams.some(e => diffDays(ymd(new Date(e.at)), date) >= 0) ? 'done' : null;
-  else st = dayActive(date) ? 'done' : null;
-  if (!st) st = diffDays(today(), date) > 0 ? 'late' : 'todo';
-  return st;
+  const day = C.plan.days[n - 1], ls = dayLessons(n), cur = curDay();
+  if (ls.length) { const dn = ls.filter(lessonDone).length; return dn === ls.length ? 'done' : (dn > 0 || n === cur ? 'part' : 'todo'); }
+  if (day.mock) return S.exams.length ? 'done' : (n === cur ? 'part' : 'todo');
+  return n < cur ? 'done' : n === cur ? 'part' : 'todo';
+}
+function progressInfo() {
+  let ld = 0, pd = 0, pt = 0;
+  C.order.forEach(id => { const n = partsOf(id).length; pt += n; if (lessonDone(id)) { ld++; pd += n; } else pd += ((S.lessons[id] || {}).parts || []).filter(k => k < n).length; });
+  return { lessonsDone: ld, lessonsTotal: C.order.length, partsDone: pd, partsTotal: pt };
+}
+function remainingMin() { let m = 0; C.order.forEach(id => partsOf(id).forEach((p, k) => { if (!partDone(id, k)) m += p.minutes; })); return m; }
+/* projection de fin de programme (fonction pure) */
+function projectEnd(o) {
+  const t = o.today, act = o.activity || {}; let tot = 0, days = 0;
+  for (let i = 0; i < 7; i++) { const a = act[addDays(t, -i)]; if (a && (a.min || 0) > 0) { tot += a.min; days++; } }
+  const real = days >= 3, rate = real ? tot / 7 : (o.goalMin || 0) * (o.daysPerWeek || 5) / 7;
+  const r = { rate: rate, source: real ? 'real' : 'goal', remainMin: o.remainMin };
+  if (o.remainMin <= 0) { r.status = 'done'; return r; }
+  if (rate <= 0) { r.status = 'none'; return r; }
+  r.end = addDays(t, Math.ceil(o.remainMin / rate)); const gap = diffDays(o.examDate, r.end);
+  r.status = gap < 0 ? 'behind' : gap >= 3 ? 'ahead' : 'ontrack'; return r;
+}
+const projection = () => projectEnd({ today: today(), activity: S.activity, goalMin: S.dailyGoalMin, daysPerWeek: S.daysPerWeek, remainMin: remainingMin(), examDate: S.examDate });
+function completePart(id, k) {
+  const st = S.lessons[id] || (S.lessons[id] = {}), ps = partsOf(id), p = ps[k]; if (!p) return false;
+  const was = (st.parts || []).indexOf(k) >= 0 || st.done;
+  st.parts = Array.from(new Set((st.parts || []).concat([k]))).sort((a, b) => a - b); st.lastPart = k;
+  if (!was && BLK.phase !== 'focus') addActivity({ min: p.minutes });
+  if (!st.done && ps.every((_, i) => st.parts.indexOf(i) >= 0)) { st.done = true; st.doneAt = Date.now(); addLessonCards(id); }
+  commit(); return !!st.done;
 }
 const lessonDomain = id => (C.lessons[id] || {})._domain || 'prereq';
 function lessonMastery(id) {
@@ -574,11 +654,11 @@ function stmtListHtml(q) {
 }
 
 /* ================= quiz engine ================= */
-function prepQ(q) {
+function prepQ(q, rng) {
   const pq = { q: q };
-  if (q.type === 'single' || q.type === 'multi') pq.perm = shuffle(q.choices.map((_, i) => i));
+  if (q.type === 'single' || q.type === 'multi') pq.perm = shuffle(q.choices.map((_, i) => i), rng);
   else if (q.type === 'order') {
-    let p, n = 0; do { p = shuffle(q.items.map((_, i) => i)); n++; } while (q.items.length > 1 && n < 20 && p.every((v, i) => v === i));
+    let p, n = 0; do { p = shuffle(q.items.map((_, i) => i), rng); n++; } while (q.items.length > 1 && n < 20 && p.every((v, i) => v === i));
     pq.perm = p;
   }
   return pq;
@@ -743,94 +823,170 @@ function route(keepScroll) {
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 function head(t, sub) { return h('div', null, h('h1', null, t), sub ? h('p', { class: 'mut' }, sub) : null); }
 function domBadge(d) { return h('span', { class: 'badge dm-' + d }, DOM_SHORT[d] || d); }
-function lessonRow(id, extra) {
+function lessonRow(id) {
   const l = C.lessons[id], st = S.lessons[id];
   if (!l) return h('div', { class: 'lrow' }, h('span', { class: 'mut' }, id + ' : contenu indisponible'));
+  const started = st && !st.done && (st.parts || []).length > 0;
   return h('a', { class: 'lrow dm-' + l._domain, href: '#l-' + id }, h('div', { class: 'sp', style: 'min-width:0' }, h('div', { class: 't' }, l.title), h('div', { class: 'small mut' }, l.minutes + ' min · ' + (DOM_SHORT[l._domain] || ''))),
     st && st.quizScore != null && st.done ? h('span', { class: 'small mono' }, Math.round(st.quizScore * 100) + ' %') : null,
-    h('span', { class: 'stat' + (st && st.done ? ' done' : extra === 'late' ? ' late' : '') }, st && st.done ? 'Fait' : extra === 'late' ? 'En retard' : 'À faire'));
+    h('span', { class: 'stat' + (st && st.done ? ' done' : '') }, st && st.done ? 'Fait' : started ? 'En cours' : 'À faire'));
 }
 
-/* ================= pomodoro ================= */
-const POMO = { mode: 'focus', running: false, left: 1500, total: 1500, end: 0 };
-function pomoSet(mode) { POMO.mode = mode; POMO.total = mode === 'focus' ? 1500 : 300; POMO.left = POMO.total; POMO.running = false; }
-function pomoCredit() { if (POMO.mode === 'focus') { const m = Math.floor((POMO.total - POMO.left) / 60); if (m > 0) { addActivity({ min: m }); commit(); } } }
-function pomoTick() {
-  if (POMO.running) {
-    POMO.left = Math.max(0, Math.round((POMO.end - Date.now()) / 1000));
-    if (POMO.left <= 0) { pomoCredit(); const wasFocus = POMO.mode === 'focus'; pomoSet(wasFocus ? 'diffuse' : 'focus'); toast(wasFocus ? 'Pause diffuse : 5 min, éloigne-toi de l’écran.' : 'Retour au mode concentré.'); const b = $('#pomo-mode'); if (b) b.textContent = POMO.mode === 'focus' ? 'Mode concentré · 25 min' : 'Mode diffus · pause 5 min'; syncPomoBtn(); }
-  }
-  const e = $('#pomo-t'); if (e) e.textContent = fmtDur(POMO.left);
+/* ================= bloc focus ================= */
+const BLK = { phase: 'idle', end: 0, total: 0, cycle: 0, intentOpen: false, intent: '', note: '', long: false };
+let audioCtx = null;
+const soundOn = () => lsGet(LS_SOUND) !== '0';
+function unlockAudio() {
+  try { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { }
 }
-function syncPomoBtn() { const b = $('#pomo-go'); if (b) { b.replaceChildren(ico(POMO.running ? 'pause' : 'play', true), POMO.running ? 'Pause' : 'Démarrer'); } }
-setInterval(pomoTick, 1000);
-function pomoCard() {
-  const c = h('div', { class: 'card' }), t = h('div', { class: 'timer', id: 'pomo-t', 'aria-live': 'off' }, fmtDur(POMO.left));
-  const go = h('button', { class: 'btn', id: 'pomo-go', type: 'button', onclick: () => {
-    if (POMO.running) { POMO.running = false; } else { POMO.running = true; POMO.end = Date.now() + POMO.left * 1000; }
-    syncPomoBtn();
-  } });
-  const reset = h('button', { class: 'btn sec', type: 'button', onclick: () => { pomoCredit(); pomoSet(POMO.mode); pomoTick(); syncPomoBtn(); } }, 'Réinitialiser');
-  const sw = h('button', { class: 'btn sec', type: 'button', onclick: () => { pomoCredit(); pomoSet(POMO.mode === 'focus' ? 'diffuse' : 'focus'); $('#pomo-mode').textContent = POMO.mode === 'focus' ? 'Mode concentré · 25 min' : 'Mode diffus · pause 5 min'; pomoTick(); syncPomoBtn(); } }, 'Basculer');
-  c.append(h('h3', { style: 'margin-top:0' }, 'Minuteur Pomodoro'), h('div', { class: 'small mut', id: 'pomo-mode' }, POMO.mode === 'focus' ? 'Mode concentré · 25 min' : 'Mode diffus · pause 5 min'), t, h('div', { class: 'row', style: 'margin-top:8px' }, go, reset, sw));
-  setTimeout(syncPomoBtn, 0); return c;
+function softBeep() {
+  if (!audioCtx || !soundOn()) return;
+  try {
+    [[0, 523], [0.35, 659]].forEach(x => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + x[0];
+      o.type = 'sine'; o.frequency.value = x[1]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.75);
+    });
+  } catch (e) { }
 }
+const focusMin = () => [15, 20, 25].indexOf(S.focusMin) >= 0 ? S.focusMin : 20;
+const blkLeft = () => Math.max(0, Math.round((BLK.end - Date.now()) / 1000));
+function blkStart() { const m = focusMin(); BLK.phase = 'focus'; BLK.total = m * 60; BLK.end = Date.now() + m * 60000; BLK.intentOpen = false; focusRender(); }
+function blkStop() {
+  if (BLK.phase === 'focus') { const m = Math.floor((BLK.total - blkLeft()) / 60); if (m > 0) { addActivity({ min: m }); commit(); } }
+  BLK.phase = 'idle'; focusRender();
+}
+function blkEndFocus() { addActivity({ min: Math.round(BLK.total / 60), blocks: 1 }); commit(); BLK.cycle++; BLK.phase = 'note'; BLK.note = ''; softBeep(); focusRender(); }
+function blkToBreak() {
+  const long = BLK.cycle >= 3; if (long) BLK.cycle = 0; const m = long ? 15 : 5;
+  BLK.phase = 'break'; BLK.long = long; BLK.total = m * 60; BLK.end = Date.now() + m * 60000; focusRender();
+}
+function blkTick() {
+  if (BLK.phase === 'focus' && blkLeft() <= 0) blkEndFocus();
+  else if (BLK.phase === 'break' && blkLeft() <= 0) { BLK.phase = 'idle'; softBeep(); toast('Pause terminée. Prêt pour le prochain bloc quand tu veux.'); focusRender(); return; }
+  document.querySelectorAll('.blk-t').forEach(e => { e.textContent = fmtDur(blkLeft()); });
+}
+setInterval(blkTick, 1000);
+function blkStartFlow(intent) {
+  unlockAudio(); BLK.intent = intent || ''; blkStart();
+  const st = nextStep(); if (st) go('#l-' + st.id + '-p' + (st.k + 1));
+}
+function focusBarBody() {
+  const out = [];
+  if (BLK.phase === 'focus') out.push(h('b', null, 'Bloc focus'), h('b', { class: 'mono blk-t' }, fmtDur(blkLeft())), BLK.intent ? h('span', { class: 'small mut', style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, BLK.intent) : h('span', { class: 'sp' }), h('button', { class: 'btn sec sm', type: 'button', onclick: blkStop }, 'Arrêter'));
+  else if (BLK.phase === 'note') {
+    const inp = h('input', { type: 'text', 'aria-label': 'Ce que tu as compris', placeholder: 'En une phrase…', value: BLK.note });
+    inp.addEventListener('input', () => { BLK.note = inp.value; });
+    out.push(h('b', null, 'Stop. Note en une phrase ce que tu as compris.'), inp, h('button', { class: 'btn sm', type: 'button', onclick: () => {
+      const t = BLK.note.trim(); if (t) { const d = today(), prev = S.journal[d]; S.journal[d] = (prev ? prev + '\n' : '') + '[Bloc] ' + t; commit(); }
+      blkToBreak();
+    } }, 'Enregistrer, puis pause'));
+  } else if (BLK.phase === 'break') out.push(h('b', null, BLK.long ? 'Pause longue' : 'Pause'), h('b', { class: 'mono blk-t' }, fmtDur(blkLeft())), h('span', { class: 'small mut', style: 'flex:1;min-width:0' }, 'Lève-toi, bois un verre d’eau, regarde au loin : pas d’écran.'), h('button', { class: 'btn sec sm', type: 'button', onclick: () => { BLK.phase = 'idle'; focusRender(); } }, 'Passer la pause'));
+  return out;
+}
+function focusCardBody() {
+  const a = S.activity[today()] || {}, out = [h('h3', { style: 'margin-top:0' }, 'Bloc focus'),
+    h('p', { class: 'small mut', style: 'margin-top:0' }, 'Blocs focus : ' + (a.blocks || 0) + ' · ' + (a.min || 0) + ' min')];
+  if (BLK.phase === 'idle' && !BLK.intentOpen) {
+    const snd = h('input', { type: 'checkbox', checked: soundOn() }); snd.addEventListener('change', () => { lsSet(LS_SOUND, snd.checked ? '1' : '0'); if (snd.checked) unlockAudio(); });
+    out.push(h('p', null, focusMin() + ' minutes de travail, puis 5 minutes de pause (15 après 3 blocs). Le bloc ouvre ta prochaine partie.'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { BLK.intentOpen = true; focusRender(); } }, ico('play', true), 'Démarrer un bloc focus'),
+      h('label', { class: 'chk-inline' }, snd, h('span', null, 'Son doux à la fin du bloc')));
+  } else if (BLK.phase === 'idle') {
+    const st = nextStep(), inp = h('input', { type: 'text', 'aria-label': 'Pendant ce bloc, je vais', value: st ? 'Partie ' + (st.k + 1) + ' : ' + st.part.title : '' });
+    const ph = h('input', { type: 'checkbox' });
+    out.push(h('label', { class: 'lbl' }, 'Pendant ce bloc, je vais :'), inp, h('label', { class: 'chk-inline' }, ph, h('span', null, 'Téléphone en mode silencieux / notifications coupées')),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => blkStartFlow(inp.value.trim()) }, 'C’est parti'), h('button', { class: 'btn sec', type: 'button', onclick: () => { BLK.intentOpen = false; focusRender(); } }, 'Annuler')));
+  } else if (BLK.phase === 'focus') out.push(h('div', { class: 'timer blk-t' }, fmtDur(blkLeft())), h('p', { class: 'small mut' }, 'Un seul onglet, téléphone loin. Le temps est affiché aussi en haut de page.'), h('button', { class: 'btn sec', type: 'button', onclick: blkStop }, 'Arrêter le bloc'));
+  else if (BLK.phase === 'note') out.push(h('p', null, 'Bloc terminé. Note en une phrase ce que tu as compris (champ en haut de page).'));
+  else out.push(h('div', { class: 'timer blk-t' }, fmtDur(blkLeft())), h('p', { class: 'small mut' }, 'Pause : marche, eau, regard au loin. Évite l’écran.'));
+  return out;
+}
+function focusRender() {
+  const bar = $('#focusbar');
+  if (bar) { bar.replaceChildren(...focusBarBody()); bar.hidden = BLK.phase === 'idle' || !S.onboarded; }
+  const card = $('#focus-card'); if (card) card.replaceChildren(...focusCardBody());
+}
+function focusCard() { const c = h('div', { class: 'card', id: 'focus-card' }); c.append(...focusCardBody()); return c; }
+
 
 /* ================= focus quiz helper ================= */
 let FOCUS = null;
 function startFocusQuiz(dom) { FOCUS = dom; go('#quiz'); }
 
 /* ================= today ================= */
+let PREFS_FOCUS = null;
+function projMessage(p) {
+  if (p.status === 'done') return 'Tu as parcouru tout le programme. Il reste à consolider avec les révisions et l’examen blanc.';
+  if (p.status === 'none') return 'Pas encore assez de données pour estimer ton rythme. Tu peux le régler dans les préférences.';
+  const dt = d => fmtDate(d).replace(/[.]$/, ''), base = 'À ce rythme, tu termines le ' + dt(p.end) + '. Ton examen est le ' + dt(S.examDate) + '.';
+  return base + (p.status === 'ahead' ? ' Tu es en avance : continue comme ça.' : p.status === 'ontrack' ? ' Tu es dans les temps.' : '');
+}
+function projCard(p) {
+  const c = h('div', { class: 'card', style: 'margin-bottom:12px' }), tips = h('div', { class: 'callout tip', hidden: true });
+  c.append(h('b', null, 'Projection'), h('p', { style: 'margin:6px 0' }, projMessage(p)), h('p', { class: 'small mut', style: 'margin:0 0 8px' }, p.status === 'done' || p.status === 'none' ? '' : (p.source === 'real' ? 'Estimé d’après tes 7 derniers jours.' : 'Estimé d’après ton objectif de ' + S.dailyGoalMin + ' min par jour, ' + S.daysPerWeek + ' jours par semaine.')));
+  if (p.status === 'behind') {
+    tips.append(h('div', { class: 'ct' }, 'Des pistes'), h('ul', { style: 'margin:0' },
+      h('li', null, 'Alléger les révisions du jour pour garder du temps aux nouvelles parties.'),
+      h('li', null, 'Reporter l’examen : Microsoft permet de le reprogrammer gratuitement jusqu’à 24 h avant.'),
+      h('li', null, 'Ajouter une micro-séance le week-end (un seul bloc focus).')));
+    c.append(h('div', { class: 'row' }, h('button', { class: 'btn sec', type: 'button', onclick: () => { PREFS_FOCUS = 'rythme'; go('#prefs'); } }, 'Ajuster mon rythme'),
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { tips.hidden = !tips.hidden; } }, 'Voir des pistes')), tips);
+  }
+  return c;
+}
 VIEWS.today = function (m) {
-  const N = C.plan.days.length, d = curDay(), day = C.plan.days[d - 1], rem = diffDays(S.examDate, today());
-  const late = []; for (let i = 1; i < d; i++) dayLessons(i).forEach(id => { if (!lessonDone(id)) late.push(id); });
-  const due = dueKeys().length, rd = Math.round(readiness() * 100), before = diffDays(today(), S.startDate) < 0;
-  m.append(head('Jour ' + d + ' / ' + N, before ? 'Le plan démarre le ' + fmtDate(S.startDate) + '. Tu peux déjà commencer.' : day.theme));
+  const rem = diffDays(S.examDate, today()), step = nextStep(), due = dueKeys().length, rd = Math.round(readiness() * 100), pr = progressInfo(), act = S.activity[today()] || {};
+  m.append(head('Aujourd’hui', 'Une étape à la fois, à ton rythme.'));
+  if (C.missing.length || C.sample) m.append(h('div', { class: 'msg' }, C.sample ? 'Contenu d’essai chargé (aucun module réel trouvé).' : 'Modules indisponibles pour l’instant : ' + C.missing.join(', ') + '. Ils apparaîtront dès leur publication.'));
+  m.append(h('h2', null, 'Ta prochaine étape'));
+  if (step) {
+    const l = C.lessons[step.id], np = partsOf(step.id).length, started = ((S.lessons[step.id] || {}).parts || []).length > 0;
+    m.append(h('div', { class: 'card dm-' + l._domain, style: 'border-left:4px solid var(--dc);margin-bottom:12px' },
+      h('div', { class: 'small mut' }, l._modTitle + ' · ' + (DOM_SHORT[l._domain] || '')), h('h3', { style: 'margin:4px 0' }, l.title),
+      h('p', { style: 'margin:0 0 10px' }, 'Partie ' + (step.k + 1) + ' / ' + np + ' · ≈ ' + step.part.minutes + ' min : ' + step.part.title),
+      h('a', { class: 'btn', style: 'width:100%;min-height:52px;font-size:1.05rem', href: '#l-' + step.id + '-p' + (step.k + 1) }, started ? 'Reprendre' : 'Commencer (≈ ' + step.part.minutes + ' min)')));
+  } else m.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('p', { style: 'margin-top:0' }, 'Tu as terminé toutes les leçons. Consolide avec les révisions, le défi du jour et l’examen blanc.'), h('a', { class: 'btn', href: '#exam' }, 'Passer un examen blanc')));
   m.append(h('div', { class: 'kpis', style: 'margin:12px 0' },
     h('div', { class: 'kpi' }, h('div', { class: 'big' }, rem >= 0 ? 'J-' + rem : 'J+' + (-rem)), h('div', { class: 'l' }, 'avant l’examen · ' + fmtDate(S.examDate))),
     h('div', { class: 'kpi' }, h('div', { class: 'big' }, streak()), h('div', { class: 'l' }, 'jours actifs d’affilée')),
     h('div', { class: 'kpi' }, h('div', { class: 'big' }, due), h('div', { class: 'l' }, 'révisions dues')),
-    h('div', { class: 'kpi' }, h('div', { class: 'big' }, ((S.activity[today()] || {}).min || 0) + ' / ' + S.dailyGoalMin), h('div', { class: 'l' }, 'minutes aujourd’hui'))));
-  m.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('div', { class: 'row' }, h('b', null, 'Préparation à l’examen'), h('span', { class: 'sp' }), h('span', { class: 'big', style: 'font-size:1.5rem' }, rd + ' %')),
+    h('div', { class: 'kpi' }, h('div', { class: 'big' }, (act.min || 0) + ' / ' + S.dailyGoalMin), h('div', { class: 'l' }, 'minutes aujourd’hui'))));
+  const pp = pr.partsTotal ? Math.round(pr.partsDone / pr.partsTotal * 100) : 0;
+  m.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('b', null, 'Où tu en es'),
+    h('p', { style: 'margin:6px 0' }, pr.lessonsDone + ' / ' + pr.lessonsTotal + ' leçons terminées · ' + pr.partsDone + ' / ' + pr.partsTotal + ' parties terminées'),
+    h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Progression du programme', 'aria-valuenow': pp, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: 'width:' + pp + '%' }))));
+  m.append(projCard(projection()), focusCard());
+  m.append(h('div', { class: 'card', style: 'margin:12px 0' }, h('div', { class: 'row' }, h('b', null, 'Préparation à l’examen'), h('span', { class: 'sp' }), h('span', { class: 'big', style: 'font-size:1.5rem' }, rd + ' %')),
     h('div', { class: 'bar', style: 'margin-top:8px', role: 'progressbar', 'aria-valuenow': rd, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: 'width:' + rd + '%' })),
     h('p', { class: 'small mut', style: 'margin-bottom:0' }, 'Maîtrise pondérée par le poids de chaque domaine à l’examen × part du programme terminée.')));
-  if (C.missing.length || C.sample) m.append(h('div', { class: 'msg' }, C.sample ? 'Contenu d’essai chargé (aucun module réel trouvé).' : 'Modules indisponibles pour l’instant : ' + C.missing.join(', ') + '. Ils apparaîtront dès leur publication.'));
-  if (late.length) { m.append(h('h2', null, 'Rattrapage'), h('p', { class: 'small mut' }, 'Leçons des jours passés non terminées. Fais-les en premier.')); late.forEach(id => m.append(lessonRow(id, 'late'))); }
-  m.append(h('h2', null, 'Au programme aujourd’hui'));
-  const tl = (day.lessons || []);
-  if (!tl.length && !day.mock) m.append(h('p', { class: 'mut' }, 'Pas de nouvelle leçon : journée de révision.'));
-  tl.forEach(id => { if (C.lessons[id]) m.append(lessonRow(id)); });
-  if (day.mock) m.append(h('div', { class: 'card dm-network', style: 'border-left:4px solid var(--dc)' }, h('h3', { style: 'margin-top:0' }, 'Examen blanc'), h('p', null, 'Conditions réelles : chronomètre, pas de correction avant la fin. Vise 700 / 1000.'), h('a', { class: 'btn', href: '#exam' }, 'Passer l’examen blanc')));
-  if (day.review) {
-    const lab = day.review === 'mixed' ? 'mixte' : day.review === 'weak' ? 'ciblée sur tes points faibles' : DOMS[day.review];
-    m.append(h('div', { class: 'card', style: 'margin-top:8px' }, h('h3', { style: 'margin-top:0' }, 'Révision interleavée : ' + lab), h('p', null, 'Questions mélangées issues des leçons déjà vues. Mélanger les sujets est inconfortable, mais c’est ce qui ancre la mémoire.'), h('button', { class: 'btn', type: 'button', onclick: () => startFocusQuiz(day.review) }, 'Lancer la révision')));
-  }
   m.append(h('div', { class: 'grid', style: 'margin-top:16px' },
     h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Défi du jour'), h('p', null, '10 questions mélangées, avec feedback immédiat.'), h('a', { class: 'btn', href: '#quiz' }, 'Relever le défi')),
-    h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Révisions espacées'), h('p', null, due ? due + ' carte(s) à revoir.' : 'Rien à revoir pour le moment.'), h('a', { class: 'btn' + (due ? '' : ' sec'), href: '#review' }, 'Réviser')),
-    pomoCard()));
-  const tip = METHOD[(d - 1) % METHOD.length];
+    h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Révisions espacées'), h('p', null, due ? due + ' carte(s) à revoir.' : 'Rien à revoir pour le moment.'), h('a', { class: 'btn' + (due ? '' : ' sec'), href: '#review' }, 'Réviser'))));
+  const tip = METHOD[(Math.max(0, diffDays(today(), S.startDate))) % METHOD.length];
   m.append(h('h2', null, 'Conseil de méthode du jour'), h('div', { class: 'callout tip' }, h('div', { class: 'ct' }, tip.t), h('div', null, tip.tip), h('a', { href: '#method', class: 'small' }, 'Toute la méthode')));
   const ta = h('textarea', { 'aria-label': 'Journal', placeholder: 'Une chose qui m’a résisté aujourd’hui…', value: S.journal[today()] || '' });
   ta.addEventListener('change', () => { S.journal[today()] = ta.value; commit(); toast('Journal enregistré'); });
   m.append(h('h2', null, 'Une chose qui m’a résisté aujourd’hui'), ta);
+  focusRender();
 };
 
 /* ================= plan ================= */
 let planSel = 0;
+const PLAN_LBL = { done: 'Fait', part: 'En cours', todo: 'À venir' };
 VIEWS.plan = function (m) {
   const N = C.plan.days.length, cur = curDay(); if (!planSel) planSel = cur;
-  m.append(head('Plan des ' + N + ' jours', 'Touche un jour pour voir ses leçons. Tu peux revenir sur n’importe quel jour.'));
+  m.append(head('Plan des ' + N + ' jours', 'Le plan avance avec toi : le jour en cours est celui de ta prochaine étape. Touche un jour pour voir ses leçons.'));
   const grid = h('div', { class: 'pgrid' }), det = h('div', { style: 'margin-top:14px' });
   const draw = () => {
     grid.replaceChildren(); det.replaceChildren();
     C.plan.days.forEach(dy => {
       const st = dayStatus(dy.day);
-      grid.append(h('button', { type: 'button', class: 'pday ' + (st === 'todo' ? '' : st) + (dy.day === cur ? ' cur' : '') + (dy.day === planSel ? ' sel' : ''), 'aria-label': 'Jour ' + dy.day + ' : ' + dy.theme, onclick: () => { planSel = dy.day; draw(); } }, h('b', null, dy.day), h('small', null, dy.theme)));
+      grid.append(h('button', { type: 'button', class: 'pday ' + (st === 'todo' ? '' : st) + (dy.day === cur ? ' cur' : '') + (dy.day === planSel ? ' sel' : ''), 'aria-label': 'Jour ' + dy.day + ' : ' + dy.theme + ' (' + PLAN_LBL[st] + ')', onclick: () => { planSel = dy.day; draw(); } }, h('b', null, dy.day), h('small', null, dy.theme)));
     });
     const dy = C.plan.days[planSel - 1], st = dayStatus(planSel);
-    det.append(h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Jour ' + dy.day + ' · ' + fmtDate(dayDate(dy.day))), h('span', { class: 'stat ' + (st === 'done' ? 'done' : st === 'late' ? 'late' : '') }, { done: 'Fait', part: 'Partiel', late: 'En retard', todo: 'À venir' }[st])), h('p', { class: 'mut' }, dy.theme));
-    (dy.lessons || []).forEach(id => { if (C.lessons[id]) det.append(lessonRow(id, st === 'late' ? 'late' : '')); else if (!dy.mock) det.append(h('div', { class: 'msg' }, id + ' : contenu pas encore disponible.')); });
+    det.append(h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Jour ' + dy.day), h('span', { class: 'stat ' + (st === 'done' ? 'done' : '') }, PLAN_LBL[st])), h('p', { class: 'mut' }, dy.theme));
+    (dy.lessons || []).forEach(id => { if (C.lessons[id]) det.append(lessonRow(id)); else if (!dy.mock) det.append(h('div', { class: 'msg' }, id + ' : contenu pas encore disponible.')); });
     if (dy.mock) det.append(h('a', { class: 'btn', href: '#exam' }, 'Examen blanc'));
     if (dy.review) det.append(h('button', { class: 'btn sec', type: 'button', onclick: () => startFocusQuiz(dy.review) }, 'Révision : ' + (dy.review === 'mixed' ? 'mixte' : dy.review === 'weak' ? 'points faibles' : DOM_SHORT[dy.review])));
   };
@@ -919,38 +1075,103 @@ const samplePromise = (async () => {
   try { const cl = window.claude; if (!cl || !cl.use) return null; SAMPLE = await Promise.race([cl.use('sample'), new Promise(r => setTimeout(() => r(null), 10000))]) || null; } catch (e) { SAMPLE = null; }
   return SAMPLE;
 })();
-async function anthropicStream(prompt, onText, signal) {
+/* ================= tuteur multi-fournisseurs ================= */
+const TUTOR_SYS = 'Tu es un tuteur AZ-104 francophone, concis et exact.';
+const TUTOR_PRESETS = [['openai', 'OpenAI', 'https://api.openai.com/v1'], ['gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'], ['mistral', 'Mistral', 'https://api.mistral.ai/v1'],
+  ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1'], ['groq', 'Groq', 'https://api.groq.com/openai/v1'], ['deepseek', 'DeepSeek', 'https://api.deepseek.com/v1'], ['custom', 'Personnalisé (URL libre)', '']];
+const CORS_MSG = 'Ce fournisseur refuse peut-être les appels directs depuis un navigateur. Essaie OpenRouter ou Google Gemini.';
+function tutorCfg() {
+  let c = null; try { c = JSON.parse(lsGet(LS_TUTOR) || 'null'); } catch (e) { }
+  if (!c || !c.provider) {
+    c = { provider: 'anthropic', base: '', model: lsGet(LS_MODEL) || 'claude-haiku-5-5' };
+    const old = lsGet(LS_API); if (old && !lsGet(LS_KEY_PREFIX + 'anthropic')) { lsSet(LS_KEY_PREFIX + 'anthropic', old); lsSet(LS_TUTOR, JSON.stringify(c)); }
+  }
+  return c;
+}
+const tutorKey = p => lsGet(LS_KEY_PREFIX + p) || '';
+function tutorBase(c) { const p = TUTOR_PRESETS.find(x => x[0] === c.provider); return String((p && p[2]) || c.base || '').trim().replace(/\/+$/, ''); }
+function providerName(c) { if (c.provider === 'anthropic') return 'Anthropic'; const p = TUTOR_PRESETS.find(x => x[0] === c.provider); return p ? p[1].replace(' (URL libre)', '') : c.provider; }
+function tutorReady() {
+  const c = tutorCfg(); if (c.provider === 'anthropic') return !!tutorKey('anthropic');
+  return !!c.model && !!tutorBase(c) && (!!tutorKey(c.provider) || c.provider === 'custom');
+}
+function tutorErrMsg(e) { if (e && e.name === 'TypeError') return CORS_MSG; return (e && e.message) || 'erreur'; }
+async function httpFail(r) { let t = ''; try { const j = await r.json(); t = (j.error && (j.error.message || j.error)) || j.message || ''; } catch (e) { } const x = new Error('API ' + r.status + (t ? ' : ' + (typeof t === 'string' ? t : JSON.stringify(t)) : '')); x.http = r.status; return x; }
+function parseSSE(buf) {
+  const out = { text: '', rest: '', done: false }, lines = String(buf).split('\n'); out.rest = lines.pop();
+  lines.forEach(raw => {
+    const line = raw.trim(); if (line.indexOf('data:') !== 0) return; const d = line.slice(5).trim();
+    if (d === '[DONE]') { out.done = true; return; }
+    try { const j = JSON.parse(d), c = j.choices && j.choices[0], t = c && c.delta && c.delta.content; if (t) out.text += t; } catch (e) { }
+  });
+  return out;
+}
+async function anthropicStream(prompt, onText, signal, cfg) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: signal,
-    headers: { 'x-api-key': lsGet(LS_API) || '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: lsGet(LS_MODEL) || 'claude-haiku-5-5', max_tokens: 1024, stream: true, system: 'Tu es un tuteur AZ-104 francophone, concis et exact.', messages: [{ role: 'user', content: prompt }] })
+    headers: { 'x-api-key': tutorKey('anthropic'), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: cfg.model || 'claude-haiku-5-5', max_tokens: 1024, stream: true, system: TUTOR_SYS, messages: [{ role: 'user', content: prompt }] })
   });
-  if (!r.ok) { let t = ''; try { t = (await r.json()).error.message; } catch (e) { } throw new Error('API ' + r.status + (t ? ' : ' + t : '')); }
+  if (!r.ok) throw await httpFail(r);
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', txt = '';
   for (;;) {
     const x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true }); let i;
-    while ((i = buf.indexOf(String.fromCharCode(10))) >= 0) {
+    while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') !== 0) continue;
       try { const ev = JSON.parse(line.slice(5)); if (ev.type === 'content_block_delta' && ev.delta && ev.delta.text) { txt += ev.delta.text; onText({ text: txt }); } } catch (e) { }
     }
   }
   return txt;
 }
+function openaiHeaders(c) {
+  const hd = { 'content-type': 'application/json' }, k = tutorKey(c.provider); if (k) hd.Authorization = 'Bearer ' + k;
+  if (c.provider === 'openrouter') { hd['HTTP-Referer'] = location.origin; hd['X-Title'] = 'AZ-104 Coach'; }
+  return hd;
+}
+async function openaiChat(prompt, onText, signal, cfg) {
+  const url = tutorBase(cfg) + '/chat/completions', hd = openaiHeaders(cfg);
+  const body = stream => JSON.stringify({ model: cfg.model, stream: stream, messages: [{ role: 'system', content: TUTOR_SYS }, { role: 'user', content: prompt }], max_tokens: 1024 });
+  try {
+    const r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: body(true) });
+    if (!r.ok) throw await httpFail(r);
+    if (!r.body || !r.body.getReader) throw new Error('pas de flux');
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', txt = '';
+    for (;;) {
+      const x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true });
+      const p = parseSSE(buf); buf = p.rest; if (p.text) { txt += p.text; onText({ text: txt }); } if (p.done) break;
+    }
+    if (!txt) throw new Error('flux vide');
+    return txt;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    if (e && (e.http === 401 || e.http === 403 || e.http === 429)) throw e;
+    const r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: body(false) });
+    if (!r.ok) throw await httpFail(r);
+    const j = await r.json(), t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+    onText({ text: t }); return t;
+  }
+}
+function tutorAsk(prompt, onText, signal) { const c = tutorCfg(); return c.provider === 'anthropic' ? anthropicStream(prompt, onText, signal, c) : openaiChat(prompt, onText, signal, c); }
+async function tutorModels(c) {
+  const r = await fetch(tutorBase(c) + '/models', { headers: openaiHeaders(c) });
+  if (!r.ok) throw await httpFail(r);
+  const j = await r.json(); return (j.data || j.models || []).map(x => x.id || x.name).filter(Boolean);
+}
 function tutorBlock(l) {
   const wrap = h('div', { class: 'card', hidden: true }); let ctl = null;
   samplePromise.then(smp => {
-    const key = lsGet(LS_API);
-    if (!smp && !key) { wrap.hidden = false; wrap.append(h('p', { class: 'small mut', style: 'margin:0' }, 'Tuteur IA désactivé. ', h('a', { href: '#prefs' }, 'Activer le tuteur'))); return; }
+    if (!smp && !tutorReady()) { wrap.hidden = false; wrap.append(h('p', { class: 'small mut', style: 'margin:0' }, 'Tuteur IA désactivé. ', h('a', { href: '#prefs' }, 'Activer le tuteur'))); return; }
     wrap.hidden = false;
     const out = h('div', { class: 'tut-out', 'aria-live': 'polite' }), ta = h('textarea', { 'aria-label': 'Ta saisie pour le tuteur', placeholder: 'Écris ici ton explication ou ta question…' });
     const ask = async prompt => {
       if (ctl) ctl.abort(); const mine = ctl = new AbortController(); out.textContent = '…';
-      try { if (smp) { const r = await smp(prompt, { onText: u => { out.textContent = u.text; }, signal: mine.signal }); if (r && r.text) out.textContent = r.text; } else { const t = await anthropicStream(prompt, u => { out.textContent = u.text; }, mine.signal); if (t) out.textContent = t; } }
-      catch (e) { if (e && (e.code === 'cancelled' || e.name === 'AbortError')) return; out.textContent = ((e && e.text) ? e.text + '\n\n' : '') + 'Tuteur indisponible : ' + ((e && e.message) || 'erreur'); }
+      try { if (smp) { const r = await smp(prompt, { onText: u => { out.textContent = u.text; }, signal: mine.signal }); if (r && r.text) out.textContent = r.text; } else { const t = await tutorAsk(prompt, u => { out.textContent = u.text; }, mine.signal); if (t) out.textContent = t; } }
+      catch (e) { if (e && (e.code === 'cancelled' || e.name === 'AbortError')) return; out.textContent = ((e && e.text) ? e.text + '\n\n' : '') + 'Tuteur indisponible : ' + tutorErrMsg(e); }
     };
     const base = 'Tu es un tuteur AZ-104 francophone. L’apprenant connaît AWS mais pas Microsoft. Réponds en français, de façon concise (max 12 lignes), sans mise en forme lourde.\n\nContexte de la leçon :\n' + lessonText(l) + '\n\n';
     const btn = (t, fn) => h('button', { class: 'btn sec sm', type: 'button', onclick: fn }, t);
-    wrap.append(h('h3', { style: 'margin-top:0' }, 'Tuteur'), h('p', { class: 'small mut' }, (smp ? 'Utilise ton quota Claude. ' : 'Utilise ta clé API (modèle ' + (lsGet(LS_MODEL) || 'claude-haiku-5-5') + '). ') + 'Les réponses ne sont pas garanties exactes : vérifie sur Microsoft Learn.'),
+    const tc = tutorCfg();
+    wrap.append(h('h3', { style: 'margin-top:0' }, 'Tuteur · ' + (smp ? 'Claude (ton quota)' : providerName(tc) + ' · ' + (tc.model || '?'))), h('p', { class: 'small mut' }, (smp ? 'Utilise ton quota Claude. ' : 'Utilise ta clé ' + providerName(tc) + '. ') + 'Les réponses ne sont pas garanties exactes : vérifie sur Microsoft Learn.'),
       h('div', { class: 'row' },
         btn('Explique autrement', () => ask(base + 'Tâche : explique l’idée maîtresse de cette leçon autrement, avec un exemple concret différent.')),
         btn('Analogie AWS', () => ask(base + 'Tâche : donne une analogie avec AWS (équivalents et différences pièges) pour les notions clés de cette leçon.')),
@@ -961,54 +1182,97 @@ function tutorBlock(l) {
   onLeave(() => { if (ctl) ctl.abort(); });
   return wrap;
 }
-function lessonView(m, id) {
-  const l = C.lessons[id];
+
+/* ================= leçon (en parties) ================= */
+function parseLessonHash(s) {
+  if (C.lessons[s]) return { id: s, k: null };
+  const mt = String(s).match(/^(.*)-p(\d+)$/); if (mt && C.lessons[mt[1]]) return { id: mt[1], k: +mt[2] - 1 };
+  return { id: s, k: null };
+}
+function pauseScreen(id, k, onGo) {
+  const l = C.lessons[id], fc = l.flashcards || [], box = h('div', { class: 'pause' });
+  box.append(h('h2', { style: 'margin-top:0' }, 'Bien joué. Pause de 5 min ?'), h('p', null, 'Lève-toi, bois un verre d’eau, regarde au loin. Avant, une question pour ancrer ce que tu viens de lire :'));
+  if (fc.length) {
+    const f = fc[rnd(0, fc.length - 1)], ans = h('div', { class: 'prose', hidden: true, html: f.a });
+    const see = h('button', { class: 'btn sec', type: 'button', onclick: () => { ans.hidden = false; see.hidden = true; } }, 'Voir');
+    box.append(h('div', { class: 'card' }, h('div', { class: 'prose', html: f.q }), h('div', { style: 'margin-top:8px' }, see), ans));
+  }
+  box.append(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', type: 'button', onclick: onGo }, 'Continuer'), h('button', { class: 'btn sec', type: 'button', onclick: () => go('#today') }, 'Je m’arrête là')));
+  return box;
+}
+function lessonView(m, sid, kk) {
+  const pr = parseLessonHash(sid), id = pr.id, l = C.lessons[id];
   if (!l) { m.append(head('Leçon introuvable'), h('p', { class: 'mut' }, 'La leçon « ' + id + ' » n’est pas disponible.'), h('a', { class: 'btn', href: '#library' }, 'Bibliothèque')); return; }
-  const st = S.lessons[id] || (S.lessons[id] = {}); st.visits = (st.visits || 0) + 1; commit();
-  const idx = C.order.indexOf(id), box = h('article', { class: 'dm-' + l._domain });
+  const ps = partsOf(id), n = ps.length, st = S.lessons[id] || (S.lessons[id] = {});
+  let k = kk != null ? kk : pr.k; if (k == null) { const nx = nextPartIdx(id); k = nx >= 0 ? nx : 0; }
+  k = clamp(k, 0, n - 1); const part = ps[k], final = part.kind === 'final';
+  st.visits = (st.visits || 0) + 1; st.lastPart = k; commit();
+  const idx = C.order.indexOf(id), box = h('article', { class: 'dm-' + l._domain }), partHref = j => '#l-' + id + '-p' + (j + 1);
   box.append(h('div', { class: 'row small' }, h('span', { class: 'mut' }, l._modTitle), domBadge(l._domain), h('span', { class: 'mut' }, l.minutes + ' min'), st.done ? h('span', { class: 'stat done' }, 'Terminée') : null),
-    h('h1', { style: 'margin-top:6px' }, l.title));
-  if ((l.objectives || []).length) box.append(h('div', { class: 'card' }, h('b', null, 'Objectifs'), h('ul', null, l.objectives.map(o => h('li', null, o)))));
-  if (l.hook) box.append(h('div', { class: 'hook prose', html: l.hook }));
-  (l.sections || []).forEach(s => renderSection(s, box));
-  if (l.awsBridge) box.append(h('div', { class: 'callout aws' }, h('div', { class: 'ct' }, 'Pont AWS → Azure'), h('div', { class: 'prose', html: l.awsBridge })));
-  // active recall
-  if ((l.keyPoints || []).length) {
-    const rc = h('div', { class: 'card', style: 'margin:16px 0' }), kp = h('div', { hidden: true });
-    const ta = h('textarea', { 'aria-label': 'Rappel actif', placeholder: 'Sans regarder la leçon, écris les idées clés…' });
-    const cmp = h('button', { class: 'btn', type: 'button', onclick: () => { kp.hidden = false; cmp.hidden = true; } }, 'Comparer');
-    kp.append(h('h4', null, 'Les points clés'), h('ul', { class: 'prose' }, l.keyPoints.map(k => h('li', { html: k }))), h('p', { class: 'lbl' }, 'Auto-évaluation : qu’as-tu retrouvé ?'),
-      h('div', { class: 'row' }, [['Presque tout', 2], ['En partie', 1], ['Peu', 0]].map(x => h('button', { class: 'btn sec', type: 'button', onclick: e => { st.recallDone = true; st.recall = x[1]; commit(); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.style.opacity = .5); e.currentTarget.style.opacity = 1; toast(x[1] === 0 ? 'Relis la leçon, puis réessaie demain.' : 'Noté.'); } }, x[0]))));
-    rc.append(h('h2', { style: 'margin-top:0' }, 'Rappel actif'), h('p', null, 'Écris ce que tu retiens avant de regarder. L’effort de récupération est ce qui crée la mémoire.'), ta, h('div', { class: 'row', style: 'margin-top:8px' }, cmp), kp);
-    box.append(rc);
+    h('h1', { style: 'margin-top:6px' }, l.title),
+    h('p', { style: 'margin:0 0 6px' }, h('b', null, 'Partie ' + (k + 1) + ' / ' + n + ' · ≈ ' + part.minutes + ' min'), k > 0 ? ' : ' + part.title : ''));
+  box.append(h('details', null, h('summary', null, 'Sommaire des parties (' + n + ')'), h('div', { class: 'ptoc' }, ps.map((p, j) => h('a', { href: partHref(j), class: (j === k ? 'cur ' : '') + (partDone(id, j) ? 'ok' : ''), 'aria-current': j === k ? 'page' : null },
+    h('span', { class: 'mono' }, (j + 1) + '.'), h('span', null, p.title), partDone(id, j) ? ico('check', true) : null, h('span', { class: 'small mut' }, '≈ ' + p.minutes + ' min'))))));
+  const navRow = () => {
+    const prev = k > 0 ? h('a', { class: 'btn sec', href: partHref(k - 1) }, ico('left', true), 'Partie précédente') : null;
+    const nxt = !final ? h('button', { class: 'btn', type: 'button', onclick: () => {
+      completePart(id, k);
+      box.replaceChildren(pauseScreen(id, k, () => go(partHref(k + 1))));
+      window.scrollTo(0, 0);
+    } }, ico('check', true), 'J’ai fini cette partie → suivante') : null;
+    return h('div', { class: 'row', style: 'margin:16px 0' }, prev, h('span', { class: 'sp' }), nxt);
+  };
+  if (k === 0) {
+    if ((l.objectives || []).length) box.append(h('div', { class: 'card' }, h('b', null, 'Objectifs'), h('ul', null, l.objectives.map(o => h('li', null, o)))));
+    if (l.hook) box.append(h('div', { class: 'hook prose', html: l.hook }));
   }
-  if ((l.glossary || []).length) box.append(h('details', null, h('summary', null, 'Glossaire de la leçon (' + l.glossary.length + ')'), h('dl', null, l.glossary.map(g => [h('dt', null, h('b', null, g.term)), h('dd', { class: 'prose', html: g.def })]))));
-  if (l.lab) {
-    const lb = l.lab, c = h('div', { class: 'card', style: 'margin:16px 0' });
-    c.append(h('h2', { style: 'margin-top:0' }, 'Lab : ' + lb.title), h('p', null, h('strong', null, 'Objectif : '), lb.goal), h('p', { class: 'small mut' }, 'Coût : ' + (lb.cost || 'n/a')));
-    (lb.steps || []).forEach(s => c.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox' }), h('span', { class: 'prose', html: s }))));
-    if (lb.cli) c.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('b', null, 'Commandes'), h('span', { class: 'sp' }), copyBtn(lb.cli)), h('pre', null, h('code', null, lb.cli)));
-    if (lb.cleanup) c.append(h('div', { class: 'row' }, h('b', null, 'Nettoyage'), h('span', { class: 'sp' }), copyBtn(lb.cleanup)), h('pre', null, h('code', null, lb.cleanup)));
-    if (lb.ref) c.append(h('a', { href: lb.ref, target: '_blank', rel: 'noopener' }, 'Lab officiel Microsoft'));
-    box.append(c);
+  part.sections.forEach(s => renderSection(s, box));
+  if (!final) {
+    if (k === n - 2 && l.awsBridge) box.append(h('div', { class: 'callout aws' }, h('div', { class: 'ct' }, 'Pont AWS → Azure'), h('div', { class: 'prose', html: l.awsBridge })));
+    box.append(navRow());
+  } else {
+    // rappel actif
+    if ((l.keyPoints || []).length) {
+      const rc = h('div', { class: 'card', style: 'margin:16px 0' }), kp = h('div', { hidden: true });
+      const ta = h('textarea', { 'aria-label': 'Rappel actif', placeholder: 'Sans regarder la leçon, écris les idées clés…' });
+      const cmp = h('button', { class: 'btn', type: 'button', onclick: () => { kp.hidden = false; cmp.hidden = true; } }, 'Comparer');
+      kp.append(h('h4', null, 'Les points clés'), h('ul', { class: 'prose' }, l.keyPoints.map(x => h('li', { html: x }))), h('p', { class: 'lbl' }, 'Auto-évaluation : qu’as-tu retrouvé ?'),
+        h('div', { class: 'row' }, [['Presque tout', 2], ['En partie', 1], ['Peu', 0]].map(x => h('button', { class: 'btn sec', type: 'button', onclick: e => { st.recallDone = true; st.recall = x[1]; commit(); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.style.opacity = .5); e.currentTarget.style.opacity = 1; toast(x[1] === 0 ? 'Relis la leçon, puis réessaie demain.' : 'Noté.'); } }, x[0]))));
+      rc.append(h('h2', { style: 'margin-top:0' }, 'Rappel actif'), h('p', null, 'Écris ce que tu retiens avant de regarder. L’effort de récupération est ce qui crée la mémoire.'), ta, h('div', { class: 'row', style: 'margin-top:8px' }, cmp), kp);
+      box.append(rc);
+    }
+    if ((l.quiz || []).length) {
+      const qb = h('div', { class: 'card', style: 'margin:16px 0' }), run = h('div');
+      const start = () => quizSession(run, shuffle(l.quiz), { mode: 'lesson', title: l.title, again: start, onDone: r => { const s2 = S.lessons[id]; s2.quizScore = Math.max(s2.quizScore || 0, r.good / r.n); commit(); completePart(id, n - 1); refreshFin(); } });
+      qb.append(h('h2', { style: 'margin-top:0' }, 'Quiz de la leçon'), h('p', { class: 'mut' }, l.quiz.length + ' questions style examen' + (st.quizScore != null ? ' · meilleur score : ' + Math.round(st.quizScore * 100) + ' %' : '') + '.'), run);
+      const sb = h('button', { class: 'btn', type: 'button', onclick: () => { sb.remove(); start(); } }, 'Commencer le quiz'); run.append(sb);
+      box.append(qb);
+    }
+    if (l.lab) {
+      const lb = l.lab, c = h('div', { class: 'card', style: 'margin:16px 0' });
+      c.append(h('h2', { style: 'margin-top:0' }, 'Lab : ' + lb.title), h('p', { class: 'small mut' }, 'Optionnel, à faire quand tu as 30 min.'), h('p', null, h('strong', null, 'Objectif : '), lb.goal), h('p', { class: 'small mut' }, 'Coût : ' + (lb.cost || 'n/a')));
+      (lb.steps || []).forEach(s => c.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox' }), h('span', { class: 'prose', html: s }))));
+      if (lb.cli) c.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('b', null, 'Commandes'), h('span', { class: 'sp' }), copyBtn(lb.cli)), h('pre', null, h('code', null, lb.cli)));
+      if (lb.cleanup) c.append(h('div', { class: 'row' }, h('b', null, 'Nettoyage'), h('span', { class: 'sp' }), copyBtn(lb.cleanup)), h('pre', null, h('code', null, lb.cleanup)));
+      if (lb.ref) c.append(h('a', { href: lb.ref, target: '_blank', rel: 'noopener' }, 'Lab officiel Microsoft'));
+      box.append(c);
+    }
+    if ((l.glossary || []).length) box.append(h('details', null, h('summary', null, 'Glossaire de la leçon (' + l.glossary.length + ')'), h('dl', null, l.glossary.map(g => [h('dt', null, h('b', null, g.term)), h('dd', { class: 'prose', html: g.def })]))));
+    if ((l.links || []).length) box.append(h('h3', null, 'Pour aller plus loin'), h('ul', null, l.links.map(x => h('li', null, h('a', { href: x.u, target: '_blank', rel: 'noopener' }, x.t)))));
+    if ((l.flashcards || []).length) box.append(h('details', null, h('summary', null, 'Flashcards de la leçon (' + l.flashcards.length + ')'), l.flashcards.map(f => h('div', { class: 'card', style: 'margin-bottom:6px' }, h('b', { class: 'prose', html: f.q }), h('div', { class: 'prose mut', html: f.a })))));
+    box.append(tutorBlock(l));
+    const fin = h('div', { class: 'card', style: 'margin:16px 0' });
+    function refreshFin() {
+      const cur = S.lessons[id] || {}; fin.replaceChildren();
+      if (cur.done) fin.append(h('p', { style: 'margin:0 0 8px' }, h('b', { class: 'ok' }, 'Leçon terminée.'), ' Les flashcards sont dans ton paquet de révision.'), h('a', { class: 'btn', href: '#today' }, 'Voir ma prochaine étape'));
+      else fin.append(h('p', { style: 'margin-top:0' }, 'Quand tu as fait le rappel actif et le quiz, termine la leçon : ses flashcards rejoignent ton paquet (première révision demain).'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { const d = completePart(id, n - 1); toast(d ? 'Leçon terminée' : 'Il reste des parties de lecture à terminer'); route(true); } }, ico('check', true), 'Terminer la leçon'));
+    }
+    refreshFin(); box.append(fin);
+    if (k > 0) box.append(navRow());
   }
-  if ((l.links || []).length) box.append(h('h3', null, 'Pour aller plus loin'), h('ul', null, l.links.map(k => h('li', null, h('a', { href: k.u, target: '_blank', rel: 'noopener' }, k.t)))));
-  if ((l.flashcards || []).length) box.append(h('details', null, h('summary', null, 'Flashcards de la leçon (' + l.flashcards.length + ')'), l.flashcards.map(f => h('div', { class: 'card', style: 'margin-bottom:6px' }, h('b', { class: 'prose', html: f.q }), h('div', { class: 'prose mut', html: f.a })))));
-  box.append(tutorBlock(l));
-  if ((l.quiz || []).length) {
-    const qb = h('div', { class: 'card', style: 'margin:16px 0' }), run = h('div');
-    const start = () => quizSession(run, shuffle(l.quiz), { mode: 'lesson', title: l.title, again: start, onDone: r => { const s2 = S.lessons[id]; s2.quizScore = Math.max(s2.quizScore || 0, r.good / r.n); commit(); } });
-    qb.append(h('h2', { style: 'margin-top:0' }, 'Quiz de la leçon'), h('p', { class: 'mut' }, l.quiz.length + ' questions style examen' + (st.quizScore != null ? ' · meilleur score : ' + Math.round(st.quizScore * 100) + ' %' : '') + '.'), run);
-    const sb = h('button', { class: 'btn', type: 'button', onclick: () => { sb.remove(); start(); } }, 'Commencer le quiz'); run.append(sb);
-    box.append(qb);
-  }
-  const fin = h('div', { class: 'card', style: 'margin:16px 0' });
-  if (st.done) fin.append(h('p', { style: 'margin-top:0' }, h('b', { class: 'ok' }, 'Leçon terminée.'), ' Les flashcards sont dans ton paquet de révision.'));
-  else fin.append(h('p', { style: 'margin-top:0' }, 'Quand tu as fait le rappel actif et le quiz, termine la leçon : ses flashcards rejoignent ton paquet (première révision demain).'),
-    h('button', { class: 'btn', type: 'button', onclick: () => { st.done = true; st.doneAt = Date.now(); addLessonCards(id); addActivity({ min: l.minutes || 0 }); commit(); toast('Leçon terminée'); route(true); } }, ico('check', true), 'Terminer la leçon'));
-  box.append(fin);
   const pv = C.order[idx - 1], nx = C.order[idx + 1];
-  box.append(h('div', { class: 'row' }, pv ? h('a', { class: 'btn sec', href: '#l-' + pv }, ico('left', true), 'Précédente') : null, h('span', { class: 'sp' }), nx ? h('a', { class: 'btn sec', href: '#l-' + nx }, 'Suivante', ico('right', true)) : null));
+  if (final || k === 0) box.append(h('div', { class: 'row' }, pv ? h('a', { class: 'btn sec', href: '#l-' + pv }, ico('left', true), 'Leçon précédente') : null, h('span', { class: 'sp' }), nx ? h('a', { class: 'btn sec', href: '#l-' + nx }, 'Leçon suivante', ico('right', true)) : null));
   m.append(box);
 }
 
@@ -1098,30 +1362,46 @@ VIEWS.quiz = function (m) {
 
 /* ================= mock exam ================= */
 let EXAM = null, EXAM_RES = null, examTimer = null;
-function buildExam(n) {
+function buildExam(n, rng) {
+  rng = rng || Math.random;
   const w = domWeights(), tw = EXAM_DOMS.reduce((a, d) => a + w[d], 0), pools = {};
-  EXAM_DOMS.forEach(d => pools[d] = shuffle(allQuestionsOf(C.order.filter(id => lessonDomain(id) === d))));
+  EXAM_DOMS.forEach(d => pools[d] = shuffle(allQuestionsOf(C.order.filter(id => lessonDomain(id) === d)), rng));
   const out = [], cnt = {};
   EXAM_DOMS.forEach(d => cnt[d] = Math.min(pools[d].length, Math.round(n * w[d] / tw)));
   EXAM_DOMS.forEach(d => out.push(...pools[d].slice(0, cnt[d])));
   if (out.length < n) {
-    const have = new Set(out.map(q => q.id)), rest = shuffle(EXAM_DOMS.flatMap(d => pools[d]).filter(q => !have.has(q.id)));
+    const have = new Set(out.map(q => q.id)), rest = shuffle(EXAM_DOMS.flatMap(d => pools[d]).filter(q => !have.has(q.id)), rng);
     out.push(...rest.slice(0, n - out.length));
   }
-  return shuffle(out).slice(0, n);
+  return shuffle(out, rng).slice(0, n);
 }
+/* tirage complet (questions + ordre des choix), déterministe si un code de série est fourni */
+function makeExam(n, code) {
+  const rng = rngFor(code), qs = buildExam(n, rng);
+  return { qs: qs, pqs: qs.map(q => prepQ(q, rng)), code: normCode(code) };
+}
+const letter = i => String.fromCharCode(65 + i), CONF_LBL = { sure: 'sûr', unsure: 'hésitant', guess: 'hasard' };
+function answerCompact(pq, a) {
+  if (a == null) return '-';
+  const t = pq.q.type;
+  if (t === 'single') return letter(pq.perm.indexOf(a));
+  if (t === 'multi') return a.map(oi => pq.perm.indexOf(oi)).sort((x, y) => x - y).map(letter).join(',');
+  if (t === 'yesno') return a.map(v => v === true ? 'O' : v === false ? 'N' : '-').join(',');
+  return a.map(oi => oi + 1).join('>');
+}
+function compactText(code, rows) { return (code || 'sans code') + ' · ' + rows.map((r, i) => 'Q' + (i + 1) + ':' + answerCompact(r.pq, r.a) + (r.conf ? '(' + CONF_LBL[r.conf] + ')' : '')).join(' '); }
 function finishExam() {
   const ex = EXAM; if (!ex) return; clearInterval(examTimer); EXAM = null;
   const dur = Math.round((Date.now() - ex.start) / 1000), by = {}, cnt = {}; let sum = 0;
   const rows = ex.qs.map((pq, i) => {
     const a = ex.ans[i], g = gradeQ(pq.q, a); sum += g.score; const d = pq.q._domain;
     by[d] = (by[d] || 0) + g.score; cnt[d] = (cnt[d] || 0) + 1;
-    recordAnswer(pq.q, g.ok, null, 'exam'); return { pq: pq, a: a, g: g };
+    recordAnswer(pq.q, g.ok, ex.conf[i] || null, 'exam'); return { pq: pq, a: a, g: g, conf: ex.conf[i] || null };
   });
   Object.keys(by).forEach(d => by[d] = +(by[d] / cnt[d]).toFixed(3));
   const n = ex.qs.length, score = n ? Math.round(sum / n * 1000) : 0;
   S.exams.push({ at: Date.now(), n: n, score1000: score, byDomain: by, durationS: dur }); addActivity({ min: Math.round(dur / 60) });
-  commit(); EXAM_RES = { score: score, by: by, dur: dur, rows: rows, n: n };
+  commit(); EXAM_RES = { score: score, by: by, dur: dur, rows: rows, n: n, code: ex.code || '' };
 }
 VIEWS.exam = function (m) {
   m.append(head('Examen blanc'));
@@ -1134,9 +1414,11 @@ VIEWS.exam = function (m) {
 function examHome(root) {
   const total = allQuestionsOf(C.order).length;
   root.append(h('p', { class: 'mut' }, 'Conditions réelles : pas de correction avant la fin, navigation libre, marquage pour revue. Seuil de réussite : 700 / 1000. Questions tirées selon le poids des domaines (' + total + ' disponibles).'));
+  const codeInp = h('input', { type: 'text', 'aria-label': 'Code de série', placeholder: 'ex. SAM05', maxlength: 24, autocapitalize: 'characters', autocomplete: 'off' });
+  root.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('label', { class: 'lbl', style: 'margin-top:0' }, 'Code de série (pour passer le même examen qu’un partenaire)'), codeInp, h('p', { class: 'small mut', style: 'margin:6px 0 0' }, 'Facultatif. Deux personnes avec le même code et le même format (50 ou 20 questions) obtiennent les mêmes questions dans le même ordre. Laisse vide pour un tirage au hasard.')));
   const mk = (t, n, min) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, t), h('p', null, n + ' questions · ' + min + ' minutes'), h('button', { class: 'btn', type: 'button', disabled: !total, onclick: () => {
-    const qs = buildExam(n); if (!qs.length) return;
-    EXAM = { qs: qs.map(prepQ), ans: qs.map(() => null), marks: new Set(), idx: 0, start: Date.now(), end: Date.now() + min * 60000, ctl: null }; EXAM_RES = null; route();
+    const ex0 = makeExam(n, codeInp.value), qs = ex0.qs; if (!qs.length) return;
+    EXAM = { qs: ex0.pqs, code: ex0.code, conf: [], ans: qs.map(() => null), marks: new Set(), idx: 0, start: Date.now(), end: Date.now() + min * 60000, ctl: null }; EXAM_RES = null; route();
   } }, 'Démarrer'));
   root.append(h('div', { class: 'grid' }, mk('Examen complet', 50, 100), mk('Examen court', 20, 40)));
   if (S.exams.length) {
@@ -1156,7 +1438,8 @@ function examRun(root) {
     const pq = ex.qs[ex.idx]; ex.ctl = renderQ(pq, ex.ans[ex.idx]);
     ex.ctl.el.addEventListener('change', () => { ex.ans[ex.idx] = ex.ctl.get(); const b = pal.children[ex.idx]; if (b) b.classList.toggle('a', ex.ans[ex.idx] != null); });
     const mk = ex.marks.has(ex.idx);
-    area.append(h('div', { class: 'row' }, h('b', null, 'Question ' + (ex.idx + 1) + ' / ' + n), h('span', { class: 'sp' }), h('button', { class: 'btn sec sm', type: 'button', onclick: () => { if (mk) ex.marks.delete(ex.idx); else ex.marks.add(ex.idx); save(); draw(); } }, ico('flag', true), mk ? 'Marquée' : 'Marquer')), ex.ctl.el,
+    const cr = h('div', { class: 'conf', role: 'group', 'aria-label': 'Niveau de confiance (facultatif)' }, CONFS.map(c => h('button', { type: 'button', class: ex.conf[ex.idx] === c[0] ? 'on' : '', onclick: e => { ex.conf[ex.idx] = ex.conf[ex.idx] === c[0] ? null : c[0]; cr.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (ex.conf[ex.idx]) e.currentTarget.classList.add('on'); } }, c[1])));
+    area.append(h('div', { class: 'row' }, h('b', null, 'Question ' + (ex.idx + 1) + ' / ' + n), h('span', { class: 'sp' }), h('button', { class: 'btn sec sm', type: 'button', onclick: () => { if (mk) ex.marks.delete(ex.idx); else ex.marks.add(ex.idx); save(); draw(); } }, ico('flag', true), mk ? 'Marquée' : 'Marquer')), ex.ctl.el, cr,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sec', type: 'button', disabled: ex.idx === 0, onclick: () => { save(); ex.idx--; draw(); } }, 'Précédente'), h('span', { class: 'sp' }), h('button', { class: 'btn sec', type: 'button', disabled: ex.idx === n - 1, onclick: () => { save(); ex.idx++; draw(); } }, 'Suivante')));
   };
   const fin = h('div', { class: 'card', style: 'margin-top:14px' });
@@ -1174,10 +1457,11 @@ function examResult(root) {
   root.append(h('div', { class: 'card', style: 'border-left:4px solid var(--' + (pass ? 'good' : 'bad') + ')' }, h('div', { class: 'big ' + (pass ? 'ok' : 'ko') }, r.score + ' / 1000'), h('p', { style: 'margin-bottom:0' }, (pass ? 'Réussi' : 'Sous le seuil de 700') + ' · ' + r.n + ' questions · ' + fmtDur(r.dur))));
   root.append(h('h2', null, 'Par domaine'));
   Object.keys(r.by).forEach(d => root.append(h('div', { class: 'dm-' + d, style: 'margin-bottom:8px' }, h('div', { class: 'row small' }, h('span', null, DOMS[d] || d), h('span', { class: 'sp' }), h('b', null, Math.round(r.by[d] * 100) + ' %')), h('div', { class: 'bar' }, h('i', { style: 'width:' + r.by[d] * 100 + '%' })))));
-  root.append(h('h2', null, 'Revue des réponses'));
+  const cpOut = h('div');
+  root.append(h('h2', null, 'Revue des réponses'), h('div', { class: 'row', style: 'margin-bottom:8px' }, r.code ? h('span', { class: 'small mut' }, 'Code de série : ' + r.code) : null, h('button', { class: 'btn sec sm', type: 'button', onclick: async () => { const ok = await copyText(compactText(r.code, r.rows), cpOut); toast(ok ? 'Réponses copiées' : 'Sélectionne puis copie le texte ci-dessous'); } }, ico('copy', true), 'Copier mes réponses')), cpOut);
   r.rows.forEach((x, i) => {
     const ctl = renderQ(x.pq, x.a); ctl.reveal();
-    root.append(h('details', { open: !x.g.ok }, h('summary', null, h('span', { class: x.g.ok ? 'ok' : 'ko' }, (i + 1) + '. ' + (x.g.ok ? 'Correct' : x.a == null ? 'Sans réponse' : 'Incorrect')), h('span', { class: 'mut small', style: 'margin-left:8px' }, DOM_SHORT[x.pq.q._domain] || '')), h('div', { class: 'card' }, ctl.el, x.pq.q.explain ? h('div', { class: 'explain prose', html: '<strong>Explication.</strong> ' + x.pq.q.explain }) : null, h('a', { class: 'small', href: '#l-' + x.pq.q._lid }, 'Revoir la leçon'))));
+    root.append(h('details', { open: !x.g.ok }, h('summary', null, h('span', { class: x.g.ok ? 'ok' : 'ko' }, (i + 1) + '. ' + (x.g.ok ? 'Correct' : x.a == null ? 'Sans réponse' : 'Incorrect')), h('span', { class: 'mut small', style: 'margin-left:8px' }, (DOM_SHORT[x.pq.q._domain] || '') + ' · réponse : ' + answerCompact(x.pq, x.a) + ' · confiance : ' + (x.conf ? CONF_LBL[x.conf] : '—'))), h('div', { class: 'card' }, ctl.el, x.pq.q.explain ? h('div', { class: 'explain prose', html: '<strong>Explication.</strong> ' + x.pq.q.explain }) : null, h('a', { class: 'small', href: '#l-' + x.pq.q._lid }, 'Revoir la leçon'))));
   });
   root.append(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', type: 'button', onclick: () => { EXAM_RES = null; route(); } }, 'Nouvel examen'), h('a', { class: 'btn sec', href: '#stats' }, 'Statistiques')));
 }
@@ -1350,9 +1634,9 @@ VIEWS.tools = function (m) {
 
 /* ================= méthode ================= */
 const METHOD = [
-  { t: 'Mode concentré et mode diffus', tip: 'Alterne : 25 min de concentration, puis 5 min à regarder ailleurs. Le cerveau consolide pendant la pause.', p: 'Le mode concentré sert à attaquer un problème précis. Le mode diffus travaille en arrière-plan quand tu relâches : marche, douche, regard par la fenêtre. Quand tu bloques sur un concept, arrête-toi et reviens plus tard : la solution apparaît souvent.', app: 'Minuteur Pomodoro (Aujourd’hui) avec bascule concentré / diffus.' },
-  { t: 'Le chunking', tip: 'Un chunk, c’est une idée maîtresse que tu sais expliquer. Construis-les un par un, puis relie-les.', p: 'Un chunk est un paquet d’informations relié par le sens. Pour le former : concentre-toi, comprends l’idée de base, puis exerce-toi pour la rendre automatique, et enfin vois dans quel contexte elle s’applique. Ne mémorise pas des listes isolées.', app: 'Chaque leçon est un chunk de 20 à 30 minutes avec une idée maîtresse.' },
-  { t: 'Le Pomodoro', tip: 'Lance le minuteur et ne vise que le processus : 25 minutes de travail, pas « finir le chapitre ».', p: 'Travaille 25 minutes sans interruption (téléphone loin), puis 5 minutes de vraie pause. Après quatre cycles, fais une pause plus longue. Le minuteur transforme une montagne en petites étapes.', app: 'Minuteur intégré : le temps de concentration est ajouté à ton activité.' },
+  { t: 'Mode concentré et mode diffus', tip: 'Alterne : 20 min de concentration, puis 5 min à regarder ailleurs. Le cerveau consolide pendant la pause.', p: 'Le mode concentré sert à attaquer un problème précis. Le mode diffus travaille en arrière-plan quand tu relâches : marche, douche, regard par la fenêtre. Quand tu bloques sur un concept, arrête-toi et reviens plus tard : la solution apparaît souvent.', app: 'Le Bloc focus (Aujourd’hui) alterne bloc concentré et pause diffuse.' },
+  { t: 'Le chunking', tip: 'Un chunk, c’est une idée maîtresse que tu sais expliquer. Construis-les un par un, puis relie-les.', p: 'Un chunk est un paquet d’informations relié par le sens. Pour le former : concentre-toi, comprends l’idée de base, puis exerce-toi pour la rendre automatique, et enfin vois dans quel contexte elle s’applique. Ne mémorise pas des listes isolées.', app: 'Chaque leçon est découpée en parties de 10 à 15 minutes, avec un sommaire et une pause entre les parties.' },
+  { t: 'Le Pomodoro adapté', tip: 'Lance un bloc et ne vise que le processus : 20 minutes de travail, pas « finir le chapitre ».', p: 'Travaille 20 minutes sans interruption (téléphone loin), puis 5 minutes de vraie pause. Après trois blocs, fais une pause plus longue de 15 minutes. Le minuteur transforme une montagne en petites étapes.', app: 'Bloc focus : le temps de concentration est ajouté à ton activité du jour.' },
   { t: 'Le rappel actif', tip: 'Ferme le cours et écris ce dont tu te souviens. Relire donne une fausse impression de maîtrise.', p: 'Se tester est bien plus efficace que relire. L’effort de récupérer l’information est ce qui la grave. Même rater une réponse aide, tant que tu regardes ensuite la bonne.', app: 'Bloc « Rappel actif » de chaque leçon, puis quiz avec feedback immédiat.' },
   { t: 'La répétition espacée', tip: 'Mieux vaut 10 minutes par jour sur 10 jours que 100 minutes la veille.', p: 'Revoir une information juste avant de l’oublier, à intervalles croissants, la fait passer en mémoire longue. Une carte réussie passe à la boîte suivante, une carte ratée revient demain.', app: 'Écran Révisions : boîtes de Leitner à 1, 2, 4, 7, 12 et 20 jours.' },
   { t: 'L’interleaving', tip: 'Mélange les sujets : stockage, réseau, identité dans la même séance. C’est dur, donc efficace.', p: 'Enchaîner des problèmes de types différents t’oblige à choisir la bonne méthode, comme à l’examen où les questions ne sont pas rangées par thème. La séance paraît plus difficile mais la rétention est meilleure.', app: 'Défi du jour et révisions interleavées mélangent les domaines.' },
@@ -1360,13 +1644,28 @@ const METHOD = [
   { t: 'La technique Feynman', tip: 'Explique le concept à voix haute comme à un enfant. Là où tu bloques, tu n’as pas compris.', p: 'Choisis un concept, explique-le simplement avec tes mots, repère les trous, retourne au cours pour les combler, puis simplifie encore. Si tu dois réciter du jargon, tu n’as pas encore compris.', app: 'Bouton « Teste mon explication (Feynman) » du tuteur dans chaque leçon.' },
   { t: 'Le palais de mémoire', tip: 'Accroche des listes à des lieux que tu connais : ta maison, ton trajet.', p: 'Exemple : les 6 redondances de stockage, dans l’ordre. Imagine ta maison. Devant la porte, LRS : trois copies dans une seule pièce (un datacenter). Dans l’entrée, ZRS : copies dans trois pièces séparées (zones). Au salon, GRS : une copie dans une autre ville. À la cuisine, GZRS : zones, plus une autre ville. À la chambre, RA-GRS : tu as le droit de lire la copie de l’autre ville. Dans la salle de bain, RA-GZRS : zones, autre ville, et lecture permise. Parcours la maison dans ta tête : l’ordre vient tout seul.', app: 'Les flashcards de stockage reviennent en révision espacée pour fixer ces listes.' },
   { t: 'Sommeil et sport', tip: 'Dors avant l’examen : la mémoire se consolide la nuit. Marche 20 minutes si tu bloques.', p: 'Pendant le sommeil, le cerveau trie et renforce ce que tu as appris, et élimine les toxines accumulées. L’activité physique améliore l’attention et la mémoire. Réviser tard en sacrifiant le sommeil est contre-productif.', app: 'La veille de l’examen (jour 25), le plan est léger : révision ciblée, pas de bachotage.' },
-  { t: 'La procrastination', tip: 'Ne te dis pas « je dois finir ». Dis « je travaille 25 minutes ». Commencer suffit.', p: 'Penser à la tâche déplaisante active une zone de la douleur. Elle disparaît quand tu commences. Concentre-toi sur le processus (un minuteur, un petit pas) et pas sur le produit (finir). Prépare ton environnement la veille.', app: 'Objectif quotidien en minutes, série de jours actifs et minuteur Pomodoro.' },
+  { t: 'La procrastination', tip: 'Ne te dis pas « je dois finir ». Dis « je fais un bloc de 20 minutes ». Commencer suffit.', p: 'Penser à la tâche déplaisante active une zone de la douleur. Elle disparaît quand tu commences. Concentre-toi sur le processus (un bloc, un petit pas) et pas sur le produit (finir). Prépare ton environnement la veille.', app: 'Objectif quotidien en minutes, série de jours actifs et Bloc focus.' },
   { t: 'Technique d’examen', tip: 'Parcours d’abord, commence par ce que tu maîtrises ou, si tu bloques, passe et reviens.', p: 'Face à un problème difficile, bascule volontairement entre le mode concentré et le mode diffus : lis la question, laisse-la de côté, traite une question facile, reviens. Marque les questions difficiles pour la revue. Lis les dernières lignes d’abord (« la solution la moins coûteuse », « le moins d’effort administratif ») car elles déterminent la réponse.', app: 'Examen blanc avec marquage pour revue et navigation libre.' },
   { t: 'Gestion du temps à l’examen AZ-104', tip: 'Vise environ 2 minutes par question et ne reste pas bloqué : marque et passe.', p: 'L’examen compte environ 40 à 60 questions pour une durée voisine de 100 minutes (vérifie les chiffres sur la page officielle de l’examen). Certaines sections, comme les études de cas, ne permettent pas de revenir en arrière : réponds-y avec soin avant de valider. Garde 10 minutes pour la revue finale. Une question à choix sans réponse compte comme fausse : réponds toujours.', app: 'Mode examen blanc complet (50 questions, 100 minutes) et court (20 questions, 40 minutes).' }
 ];
+const TIMEBOX = [
+  { t: 'Des blocs courts de 20 minutes', p: 'Au-delà de 20 à 30 minutes, l’attention baisse, surtout après une longue pause d’études. Un bloc court est plus facile à démarrer et à tenir. C’est le Pomodoro adapté : 20 minutes de travail, 5 minutes de pause, et une pause longue de 15 minutes après 3 blocs.', app: 'Le Bloc focus de l’écran Aujourd’hui (durée réglable dans Préférences, Mon rythme).' },
+  { t: 'Commencer petit : la règle des 2 minutes', p: 'Le plus dur est de commencer. Promets-toi seulement d’ouvrir la partie 1 pendant 2 minutes. Une fois lancé, le cerveau continue presque toujours. Si tu t’arrêtes après 2 minutes, ce n’est pas grave : tu as gardé l’habitude.', app: 'Le bouton « Commencer » de « Ta prochaine étape » ouvre directement la bonne partie.' },
+  { t: 'Écrire son intention avant le bloc', p: 'Avant de lancer le minuteur, écris en une phrase ce que tu vas faire : « je lis la partie 2 sur les sous-réseaux ». Une intention précise évite de se demander quoi faire et de partir sur autre chose.', app: 'L’écran d’intention du Bloc focus : « Pendant ce bloc, je vais : … », pré-rempli avec le titre de la partie.' },
+  { t: 'Préparer son environnement', p: 'Mets le téléphone dans une autre pièce ou en mode silencieux, ferme les onglets inutiles et garde un seul onglet ouvert. Chaque notification coûte plusieurs minutes pour retrouver sa concentration. Une bouteille d’eau à portée de main évite de se lever.', app: 'La case « Téléphone en mode silencieux / notifications coupées » avant chaque bloc.' },
+  { t: 'Une pause vraiment hors écran', p: 'Pendant la pause, ne regarde pas ton téléphone : marche, bois un verre d’eau, regarde par la fenêtre. C’est le mode diffus : ton cerveau range ce que tu viens d’apprendre. Une pause passée sur un écran ne repose pas.', app: 'Le message de pause après chaque bloc, avec un compte à rebours de 5 ou 15 minutes.' },
+  { t: 'Ne pas étudier fatigué', p: 'Après 22 h, ou quand tu es épuisé, ce que tu lis ne se grave presque pas. Un bloc frais le matin vaut mieux que trois blocs épuisés le soir. Se coucher à l’heure aide la mémoire plus que 30 minutes de plus.', app: 'Le plan est glissant : tu ne perds rien en reportant à demain, ta prochaine étape t’attend.' },
+  { t: 'Se concentrer sur le processus, pas sur le produit', p: 'Se dire « je dois finir le module » écrase. Se dire « je fais 2 blocs aujourd’hui » est atteignable. Compte ce que tu contrôles : les blocs faits, pas le chemin qui reste.', app: 'Le compteur « Blocs focus : 2 · 40 min » sur l’écran Aujourd’hui.' },
+  { t: 'Garder une trace visible', p: 'Voir une chaîne de jours où tu as fait au moins un bloc motive plus qu’une grande to-do list. Ne casse pas la chaîne : un petit bloc suffit les jours difficiles.', app: 'Le compteur de jours actifs d’affilée et la grille d’activité dans Statistiques.' },
+  { t: 'Une micro-révision le matin', p: 'Dès le réveil ou dans les transports, passe 5 cartes de révision. C’est court, ça réveille la mémoire de la veille et ça lance la journée sur une petite victoire.', app: 'L’écran Révisions : une session de 5 cartes suffit, tu peux t’arrêter quand tu veux.' }
+];
 VIEWS.method = function (m) {
   m.append(head('Apprendre à apprendre', 'Ce n’est pas du temps passé qui fait réussir, c’est la façon d’étudier.'));
-  METHOD.forEach((x, i) => m.append(h('details', { class: 'card', style: 'margin-bottom:8px', open: i < 1 }, h('summary', null, x.t), h('p', null, x.p), h('p', { class: 'small' }, h('b', null, 'Dans cette app : '), x.app))));
+  const one = (x, o) => h('details', { class: 'card', style: 'margin-bottom:8px', open: o }, h('summary', null, x.t), h('p', null, x.p), h('p', { class: 'small' }, h('b', null, 'Dans l’app : '), x.app));
+  m.append(h('h2', null, 'Tenir sa concentration (timeboxing)'), h('p', { class: 'mut' }, 'Des méthodes simples pour travailler par petits blocs, même quand on est fatigué.'));
+  TIMEBOX.forEach((x, i) => m.append(one(x, i < 1)));
+  m.append(h('h2', null, 'Les principes d’apprentissage'));
+  METHOD.forEach(x => m.append(one(x, false)));
 };
 
 /* ================= préférences ================= */
@@ -1376,10 +1675,17 @@ function themeApply(v) { const r = document.documentElement; if (v === 'light' |
 VIEWS.prefs = function (m) {
   m.append(head('Préférences'));
   const sec = (t, ...k) => m.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('h2', { style: 'margin-top:0' }, t), ...k));
-  // dates
-  const d1 = h('input', { type: 'date', value: S.startDate }), d2 = h('input', { type: 'date', value: S.examDate }), g = h('input', { type: 'number', min: 10, max: 600, value: S.dailyGoalMin });
-  sec('Plan', h('label', { class: 'lbl' }, 'Début'), d1, h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Objectif (minutes par jour)'), g,
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d1.value) S.startDate = d1.value; if (d2.value) S.examDate = d2.value; S.dailyGoalMin = clamp(+g.value || 90, 10, 600); commit(); toast('Enregistré'); } }, 'Enregistrer')));
+  // rythme
+  const sel = (vals, cur, lab) => { const v = vals.indexOf(cur) >= 0 ? vals : vals.concat([cur]).sort((a, b) => a - b); return h('select', { 'aria-label': lab }, v.map(x => h('option', { value: x, selected: x === cur }, String(x)))); };
+  const d2 = h('input', { type: 'date', value: S.examDate, 'aria-label': 'Date de l’examen' }), gSel = sel([20, 30, 45, 60], S.dailyGoalMin, 'Minutes par jour'), wSel = sel([3, 4, 5, 6, 7], S.daysPerWeek, 'Jours d’étude par semaine'), fSel = sel([15, 20, 25], focusMin(), 'Durée d’un bloc focus');
+  const rmsg = h('div', { class: 'msg', hidden: true, role: 'status' });
+  const saveRhythm = () => { if (d2.value) S.examDate = d2.value; S.dailyGoalMin = +gSel.value; S.daysPerWeek = +wSel.value; S.focusMin = +fSel.value; commit(); };
+  const rcard = h('div', { class: 'card', id: 'rythme', style: 'margin-bottom:12px' }, h('h2', { style: 'margin-top:0' }, 'Mon rythme'),
+    h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes par jour'), gSel, h('label', { class: 'lbl' }, 'Jours d’étude par semaine'), wSel, h('label', { class: 'lbl' }, 'Durée d’un bloc focus (minutes)'), fSel,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { saveRhythm(); toast('Enregistré'); } }, 'Enregistrer'),
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { saveRhythm(); rmsg.hidden = false; rmsg.textContent = projMessage(projection()); } }, 'Recalculer')), rmsg);
+  m.append(rcard);
+  if (PREFS_FOCUS === 'rythme') { PREFS_FOCUS = null; setTimeout(() => { try { rcard.scrollIntoView({ block: 'start' }); } catch (e) { } }, 0); }
   // theme
   const cur = lsGet(LS_THEME) || 'system';
   const tb = h('div', { class: 'tabs' }, [['system', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']].map(t => h('button', { type: 'button', class: cur === t[0] ? 'on' : '', onclick: e => { lsSet(LS_THEME, t[0]); themeApply(t[0]); tb.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, t[1])));
@@ -1406,11 +1712,40 @@ VIEWS.prefs = function (m) {
         h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_GH); } catch (e) { } provider = 'local'; clearInterval(pollTimer); setSync('local'); say('Synchronisation GitHub désactivée.'); } }, 'Désactiver'))),
     provider !== 'local' ? h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sec', type: 'button', onclick: async () => { await syncNow(); say($('#pill').textContent); } }, 'Synchroniser maintenant')) : null, res);
   // tutor
-  const key = h('input', { type: 'password', value: lsGet(LS_API) || '', autocomplete: 'off', 'aria-label': 'Clé API Anthropic', placeholder: 'sk-ant-…' }), mdl = h('select', { 'aria-label': 'Modèle' }, [['claude-haiku-5-5', 'claude-haiku-5-5 (économique)'], ['claude-sonnet-5-5', 'claude-sonnet-5-5']].map(o => h('option', { value: o[0], selected: (lsGet(LS_MODEL) || 'claude-haiku-5-5') === o[0] }, o[1])));
-  sec('Tuteur IA', h('p', { class: 'small' }, SAMPLE ? 'Le tuteur utilise ton compte Claude (aucune clé nécessaire).' : 'Hors de claude.ai, le tuteur appelle directement l’API Anthropic avec ta clé.'),
-    h('div', { class: 'msg' }, 'Attention : la clé reste sur cet appareil (localStorage) et est envoyée directement à l’API depuis ton navigateur. Utilise une clé dédiée avec une limite de dépense, et ne l’active pas sur un appareil partagé.'),
-    h('label', { class: 'lbl' }, 'Clé API Anthropic'), key, h('label', { class: 'lbl' }, 'Modèle'), mdl,
-    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(LS_API, key.value.trim()); lsSet(LS_MODEL, mdl.value); toast('Enregistré'); } }, 'Enregistrer'), h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_API); } catch (e) { } key.value = ''; toast('Clé supprimée'); } }, 'Supprimer la clé')));
+  const tc = tutorCfg(), tmsg = h('div', { class: 'msg', hidden: true, role: 'status' }), tsay = t => { tmsg.hidden = false; tmsg.textContent = t; };
+  const provSel = h('select', { 'aria-label': 'Fournisseur' }, [['anthropic', 'Anthropic']].concat(TUTOR_PRESETS.map(p => [p[0], p[1]])).map(o => h('option', { value: o[0], selected: tc.provider === o[0] }, o[1])));
+  const tkey = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Clé API' }), tbase = h('input', { type: 'text', autocapitalize: 'off', 'aria-label': 'URL de base', placeholder: 'http://localhost:11434/v1', value: tc.base || '' });
+  const tmodel = h('input', { type: 'text', autocapitalize: 'off', 'aria-label': 'Modèle', list: 'tutor-models', value: tc.model || '' }), dl = h('datalist', { id: 'tutor-models' });
+  const baseRow = h('div'), anthModels = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+  const curProv = () => provSel.value, curCfg = () => ({ provider: curProv(), base: tbase.value.trim(), model: tmodel.value.trim() });
+  const syncProv = () => {
+    const p = curProv(); tkey.value = tutorKey(p); tkey.placeholder = p === 'anthropic' ? 'sk-ant-…' : 'Clé API'; baseRow.hidden = p !== 'custom';
+    dl.replaceChildren(...(p === 'anthropic' ? anthModels : []).map(x => h('option', { value: x })));
+    const pr = TUTOR_PRESETS.find(x => x[0] === p); baseInfo.textContent = p === 'anthropic' ? 'API : api.anthropic.com' : p === 'custom' || !pr ? '' : 'URL de base : ' + pr[2];
+    if (p === 'anthropic' && !tmodel.value) tmodel.value = 'claude-haiku-5-5';
+  };
+  const baseInfo = h('p', { class: 'small mut', style: 'margin:4px 0' });
+  baseRow.append(h('label', { class: 'lbl' }, 'URL de base (compatible OpenAI, ex. Ollama local)'), tbase);
+  provSel.addEventListener('change', () => { tmodel.value = provSel.value === 'anthropic' ? 'claude-haiku-5-5' : ''; syncProv(); });
+  const saveTutor = () => { const c = curCfg(); lsSet(LS_TUTOR, JSON.stringify(c)); if (tkey.value.trim()) lsSet(LS_KEY_PREFIX + c.provider, tkey.value.trim()); else try { localStorage.removeItem(LS_KEY_PREFIX + c.provider); } catch (e) { } if (c.provider === 'anthropic') { lsSet(LS_MODEL, c.model); if (tkey.value.trim()) lsSet(LS_API, tkey.value.trim()); } };
+  sec('Tuteur IA', h('p', { class: 'small' }, SAMPLE ? 'Sur claude.ai, le tuteur utilise ton compte Claude (aucune clé nécessaire). Le réglage ci-dessous sert hors de claude.ai.' : 'Hors de claude.ai, le tuteur appelle directement le fournisseur de ton choix avec ta clé.'),
+    h('div', { class: 'msg' }, 'La clé reste sur cet appareil (localStorage) et l’appel part directement de ton navigateur vers le fournisseur. Utilise une clé dédiée avec une limite de dépense, et ne l’active pas sur un appareil partagé. Certains fournisseurs ont une offre gratuite limitée (Google AI Studio, modèles gratuits d’OpenRouter) : vérifie leurs conditions actuelles.'),
+    h('label', { class: 'lbl' }, 'Fournisseur'), provSel, baseInfo, baseRow, h('label', { class: 'lbl' }, 'Clé API'), tkey, h('label', { class: 'lbl' }, 'Modèle (texte libre)'), tmodel, dl,
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { saveTutor(); toast('Enregistré'); } }, 'Enregistrer'),
+      h('button', { class: 'btn sec', type: 'button', onclick: async () => {
+        const c = curCfg(); if (c.provider === 'anthropic') { tsay('La liste des modèles est disponible pour les fournisseurs compatibles OpenAI.'); return; }
+        saveTutor(); tsay('Chargement…');
+        try { const ids = await tutorModels(c); dl.replaceChildren(...ids.map(x => h('option', { value: x }))); tsay(ids.length + ' modèle(s) trouvé(s) : choisis dans le champ Modèle.'); }
+        catch (e) { tsay('Impossible de lister les modèles : ' + tutorErrMsg(e)); }
+      } }, 'Lister les modèles'),
+      h('button', { class: 'btn sec', type: 'button', onclick: async () => {
+        saveTutor(); tsay('Test en cours…'); let last = '';
+        try { const t = await tutorAsk('Réponds juste OK', u => { last = u.text; }, undefined); tsay('Réponse : ' + (t || last || '(vide)')); }
+        catch (e) { tsay('Le test n’a pas abouti : ' + tutorErrMsg(e)); }
+      } }, 'Tester'),
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_KEY_PREFIX + curProv()); if (curProv() === 'anthropic') localStorage.removeItem(LS_API); } catch (e) { } tkey.value = ''; toast('Clé supprimée'); } }, 'Supprimer la clé')), tmsg);
+  syncProv();
   // install
   const ib = h('button', { class: 'btn', id: 'install-btn', type: 'button', hidden: !deferredInstall, onclick: async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { } deferredInstall = null; ib.hidden = true; } }, 'Installer l’app');
   sec('Installation', h('p', { class: 'small' }, 'Installe l’app sur ton téléphone pour l’ouvrir comme une application, même hors ligne (quand elle est hébergée en HTTPS).'), ib, h('p', { class: 'small mut' }, 'Sur iPhone / iPad (Safari) : Partager → Sur l’écran d’accueil.'));
@@ -1424,7 +1759,7 @@ VIEWS.prefs = function (m) {
     } }, 'Restaurer')));
   // reset
   const rz = h('div');
-  const ask = () => rz.replaceChildren(h('p', { class: 'ko' }, 'Tout effacer (progression, cartes, examens) ? Action irréversible.'), h('div', { class: 'row' }, h('button', { class: 'btn bad', type: 'button', onclick: () => { const g2 = { startDate: S.startDate, examDate: S.examDate, dailyGoalMin: S.dailyGoalMin }; S = Object.assign(defState(), g2); S.resetAt = Date.now(); S.onboarded = true; commit(); route(); toast('Progression réinitialisée'); } }, 'Oui, tout effacer'), h('button', { class: 'btn sec', type: 'button', onclick: () => rz.replaceChildren(btn0) }, 'Annuler')));
+  const ask = () => rz.replaceChildren(h('p', { class: 'ko' }, 'Tout effacer (progression, cartes, examens) ? Action irréversible.'), h('div', { class: 'row' }, h('button', { class: 'btn bad', type: 'button', onclick: () => { const g2 = { startDate: S.startDate, examDate: S.examDate, dailyGoalMin: S.dailyGoalMin, daysPerWeek: S.daysPerWeek, focusMin: S.focusMin }; S = Object.assign(defState(), g2); S.resetAt = Date.now(); S.onboarded = true; commit(); route(); toast('Progression réinitialisée'); } }, 'Oui, tout effacer'), h('button', { class: 'btn sec', type: 'button', onclick: () => rz.replaceChildren(btn0) }, 'Annuler')));
   const btn0 = h('button', { class: 'btn sec', type: 'button', onclick: ask }, 'Réinitialiser la progression'); rz.append(btn0);
   sec('Réinitialisation', rz);
 };
@@ -1435,17 +1770,17 @@ function onboarding(m) {
   const draw = () => {
     box.replaceChildren();
     if (step === 0) {
-      const d1 = h('input', { type: 'date', value: S.startDate }), d2 = h('input', { type: 'date', value: S.examDate }), g = h('input', { type: 'number', min: 10, max: 600, value: S.dailyGoalMin });
-      box.append(h('h1', null, 'Bienvenue'), h('p', { class: 'mut' }, 'On prépare l’AZ-104 en 25 jours. Commençons par tes dates.'), h('label', { class: 'lbl' }, 'Début du plan'), d1, h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes de travail par jour'), g,
-        h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d1.value) S.startDate = d1.value; if (d2.value) S.examDate = d2.value; S.dailyGoalMin = clamp(+g.value || 90, 10, 600); commit(); step = 1; draw(); } }, 'Continuer')));
+      const d2 = h('input', { type: 'date', value: S.examDate }), g = h('select', { 'aria-label': 'Minutes par jour' }, [20, 30, 45, 60].map(x => h('option', { value: x, selected: x === (S.dailyGoalMin > 60 ? 60 : S.dailyGoalMin) }, String(x))));
+      box.append(h('h1', null, 'Bienvenue'), h('p', { class: 'mut' }, 'On prépare l’AZ-104 étape par étape. Le programme avance à ton rythme, sans pression de calendrier.'), h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes de travail par jour'), g,
+        h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d2.value) S.examDate = d2.value; S.dailyGoalMin = +g.value || 45; commit(); step = 1; draw(); } }, 'Continuer')));
     } else if (step === 1) {
       box.append(h('h1', null, 'Comment cette app te fait apprendre'), h('ol', null,
         h('li', null, h('b', null, 'Rappel actif : '), 'tu te testes avant de relire.'), h('li', null, h('b', null, 'Répétition espacée : '), 'les cartes reviennent juste avant l’oubli.'),
-        h('li', null, h('b', null, 'Interleaving : '), 'les sujets sont mélangés pour mieux retenir.'), h('li', null, h('b', null, 'Chunks courts : '), 'une idée maîtresse par leçon de 20 à 30 minutes.'),
+        h('li', null, h('b', null, 'Interleaving : '), 'les sujets sont mélangés pour mieux retenir.'), h('li', null, h('b', null, 'Chunks courts : '), 'chaque leçon est découpée en parties de 10 à 15 minutes.'),
         h('li', null, h('b', null, 'Pratique : '), 'chaque leçon a un lab et des questions style examen.')),
         h('div', { class: 'row' }, h('button', { class: 'btn sec', type: 'button', onclick: () => { step = 0; draw(); } }, 'Retour'), h('button', { class: 'btn', type: 'button', onclick: () => { step = 2; draw(); } }, 'Continuer')));
     } else {
-      box.append(h('h1', null, 'C’est parti'), h('p', null, 'Ton plan t’attend. Chaque jour : les leçons, les révisions dues, et le défi du jour.'), h('p', { class: 'small mut' }, 'Tu pourras changer tout cela dans Préférences, et activer la synchronisation entre appareils.'),
+      box.append(h('h1', null, 'C’est parti'), h('p', null, 'Ton plan t’attend. Chaque jour : ta prochaine étape, les révisions dues, et le défi du jour.'), h('p', { class: 'small mut' }, 'Tu pourras changer tout cela dans Préférences, et activer la synchronisation entre appareils.'),
         h('button', { class: 'btn', type: 'button', onclick: () => { S.onboarded = true; commit(); go('#today'); route(); } }, 'Démarrer'));
     }
   };
@@ -1464,7 +1799,7 @@ function setupPwa() {
 }
 (async function boot() {
   themeApply(lsGet(LS_THEME) || 'system');
-  buildNav(); setSync('local');
+  buildNav(); setSync('local'); focusRender();
   onRemoteApplied = () => {
     const r = (location.hash || '#today').slice(1), a = document.activeElement;
     if (['today', 'plan', 'stats', 'library', 'review'].indexOf(r) < 0 || r === 'review') return;

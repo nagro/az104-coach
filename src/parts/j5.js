@@ -132,9 +132,9 @@ VIEWS.tools = function (m) {
 
 /* ================= méthode ================= */
 const METHOD = [
-  { t: 'Mode concentré et mode diffus', tip: 'Alterne : 25 min de concentration, puis 5 min à regarder ailleurs. Le cerveau consolide pendant la pause.', p: 'Le mode concentré sert à attaquer un problème précis. Le mode diffus travaille en arrière-plan quand tu relâches : marche, douche, regard par la fenêtre. Quand tu bloques sur un concept, arrête-toi et reviens plus tard : la solution apparaît souvent.', app: 'Minuteur Pomodoro (Aujourd’hui) avec bascule concentré / diffus.' },
-  { t: 'Le chunking', tip: 'Un chunk, c’est une idée maîtresse que tu sais expliquer. Construis-les un par un, puis relie-les.', p: 'Un chunk est un paquet d’informations relié par le sens. Pour le former : concentre-toi, comprends l’idée de base, puis exerce-toi pour la rendre automatique, et enfin vois dans quel contexte elle s’applique. Ne mémorise pas des listes isolées.', app: 'Chaque leçon est un chunk de 20 à 30 minutes avec une idée maîtresse.' },
-  { t: 'Le Pomodoro', tip: 'Lance le minuteur et ne vise que le processus : 25 minutes de travail, pas « finir le chapitre ».', p: 'Travaille 25 minutes sans interruption (téléphone loin), puis 5 minutes de vraie pause. Après quatre cycles, fais une pause plus longue. Le minuteur transforme une montagne en petites étapes.', app: 'Minuteur intégré : le temps de concentration est ajouté à ton activité.' },
+  { t: 'Mode concentré et mode diffus', tip: 'Alterne : 20 min de concentration, puis 5 min à regarder ailleurs. Le cerveau consolide pendant la pause.', p: 'Le mode concentré sert à attaquer un problème précis. Le mode diffus travaille en arrière-plan quand tu relâches : marche, douche, regard par la fenêtre. Quand tu bloques sur un concept, arrête-toi et reviens plus tard : la solution apparaît souvent.', app: 'Le Bloc focus (Aujourd’hui) alterne bloc concentré et pause diffuse.' },
+  { t: 'Le chunking', tip: 'Un chunk, c’est une idée maîtresse que tu sais expliquer. Construis-les un par un, puis relie-les.', p: 'Un chunk est un paquet d’informations relié par le sens. Pour le former : concentre-toi, comprends l’idée de base, puis exerce-toi pour la rendre automatique, et enfin vois dans quel contexte elle s’applique. Ne mémorise pas des listes isolées.', app: 'Chaque leçon est découpée en parties de 10 à 15 minutes, avec un sommaire et une pause entre les parties.' },
+  { t: 'Le Pomodoro adapté', tip: 'Lance un bloc et ne vise que le processus : 20 minutes de travail, pas « finir le chapitre ».', p: 'Travaille 20 minutes sans interruption (téléphone loin), puis 5 minutes de vraie pause. Après trois blocs, fais une pause plus longue de 15 minutes. Le minuteur transforme une montagne en petites étapes.', app: 'Bloc focus : le temps de concentration est ajouté à ton activité du jour.' },
   { t: 'Le rappel actif', tip: 'Ferme le cours et écris ce dont tu te souviens. Relire donne une fausse impression de maîtrise.', p: 'Se tester est bien plus efficace que relire. L’effort de récupérer l’information est ce qui la grave. Même rater une réponse aide, tant que tu regardes ensuite la bonne.', app: 'Bloc « Rappel actif » de chaque leçon, puis quiz avec feedback immédiat.' },
   { t: 'La répétition espacée', tip: 'Mieux vaut 10 minutes par jour sur 10 jours que 100 minutes la veille.', p: 'Revoir une information juste avant de l’oublier, à intervalles croissants, la fait passer en mémoire longue. Une carte réussie passe à la boîte suivante, une carte ratée revient demain.', app: 'Écran Révisions : boîtes de Leitner à 1, 2, 4, 7, 12 et 20 jours.' },
   { t: 'L’interleaving', tip: 'Mélange les sujets : stockage, réseau, identité dans la même séance. C’est dur, donc efficace.', p: 'Enchaîner des problèmes de types différents t’oblige à choisir la bonne méthode, comme à l’examen où les questions ne sont pas rangées par thème. La séance paraît plus difficile mais la rétention est meilleure.', app: 'Défi du jour et révisions interleavées mélangent les domaines.' },
@@ -142,13 +142,28 @@ const METHOD = [
   { t: 'La technique Feynman', tip: 'Explique le concept à voix haute comme à un enfant. Là où tu bloques, tu n’as pas compris.', p: 'Choisis un concept, explique-le simplement avec tes mots, repère les trous, retourne au cours pour les combler, puis simplifie encore. Si tu dois réciter du jargon, tu n’as pas encore compris.', app: 'Bouton « Teste mon explication (Feynman) » du tuteur dans chaque leçon.' },
   { t: 'Le palais de mémoire', tip: 'Accroche des listes à des lieux que tu connais : ta maison, ton trajet.', p: 'Exemple : les 6 redondances de stockage, dans l’ordre. Imagine ta maison. Devant la porte, LRS : trois copies dans une seule pièce (un datacenter). Dans l’entrée, ZRS : copies dans trois pièces séparées (zones). Au salon, GRS : une copie dans une autre ville. À la cuisine, GZRS : zones, plus une autre ville. À la chambre, RA-GRS : tu as le droit de lire la copie de l’autre ville. Dans la salle de bain, RA-GZRS : zones, autre ville, et lecture permise. Parcours la maison dans ta tête : l’ordre vient tout seul.', app: 'Les flashcards de stockage reviennent en révision espacée pour fixer ces listes.' },
   { t: 'Sommeil et sport', tip: 'Dors avant l’examen : la mémoire se consolide la nuit. Marche 20 minutes si tu bloques.', p: 'Pendant le sommeil, le cerveau trie et renforce ce que tu as appris, et élimine les toxines accumulées. L’activité physique améliore l’attention et la mémoire. Réviser tard en sacrifiant le sommeil est contre-productif.', app: 'La veille de l’examen (jour 25), le plan est léger : révision ciblée, pas de bachotage.' },
-  { t: 'La procrastination', tip: 'Ne te dis pas « je dois finir ». Dis « je travaille 25 minutes ». Commencer suffit.', p: 'Penser à la tâche déplaisante active une zone de la douleur. Elle disparaît quand tu commences. Concentre-toi sur le processus (un minuteur, un petit pas) et pas sur le produit (finir). Prépare ton environnement la veille.', app: 'Objectif quotidien en minutes, série de jours actifs et minuteur Pomodoro.' },
+  { t: 'La procrastination', tip: 'Ne te dis pas « je dois finir ». Dis « je fais un bloc de 20 minutes ». Commencer suffit.', p: 'Penser à la tâche déplaisante active une zone de la douleur. Elle disparaît quand tu commences. Concentre-toi sur le processus (un bloc, un petit pas) et pas sur le produit (finir). Prépare ton environnement la veille.', app: 'Objectif quotidien en minutes, série de jours actifs et Bloc focus.' },
   { t: 'Technique d’examen', tip: 'Parcours d’abord, commence par ce que tu maîtrises ou, si tu bloques, passe et reviens.', p: 'Face à un problème difficile, bascule volontairement entre le mode concentré et le mode diffus : lis la question, laisse-la de côté, traite une question facile, reviens. Marque les questions difficiles pour la revue. Lis les dernières lignes d’abord (« la solution la moins coûteuse », « le moins d’effort administratif ») car elles déterminent la réponse.', app: 'Examen blanc avec marquage pour revue et navigation libre.' },
   { t: 'Gestion du temps à l’examen AZ-104', tip: 'Vise environ 2 minutes par question et ne reste pas bloqué : marque et passe.', p: 'L’examen compte environ 40 à 60 questions pour une durée voisine de 100 minutes (vérifie les chiffres sur la page officielle de l’examen). Certaines sections, comme les études de cas, ne permettent pas de revenir en arrière : réponds-y avec soin avant de valider. Garde 10 minutes pour la revue finale. Une question à choix sans réponse compte comme fausse : réponds toujours.', app: 'Mode examen blanc complet (50 questions, 100 minutes) et court (20 questions, 40 minutes).' }
 ];
+const TIMEBOX = [
+  { t: 'Des blocs courts de 20 minutes', p: 'Au-delà de 20 à 30 minutes, l’attention baisse, surtout après une longue pause d’études. Un bloc court est plus facile à démarrer et à tenir. C’est le Pomodoro adapté : 20 minutes de travail, 5 minutes de pause, et une pause longue de 15 minutes après 3 blocs.', app: 'Le Bloc focus de l’écran Aujourd’hui (durée réglable dans Préférences, Mon rythme).' },
+  { t: 'Commencer petit : la règle des 2 minutes', p: 'Le plus dur est de commencer. Promets-toi seulement d’ouvrir la partie 1 pendant 2 minutes. Une fois lancé, le cerveau continue presque toujours. Si tu t’arrêtes après 2 minutes, ce n’est pas grave : tu as gardé l’habitude.', app: 'Le bouton « Commencer » de « Ta prochaine étape » ouvre directement la bonne partie.' },
+  { t: 'Écrire son intention avant le bloc', p: 'Avant de lancer le minuteur, écris en une phrase ce que tu vas faire : « je lis la partie 2 sur les sous-réseaux ». Une intention précise évite de se demander quoi faire et de partir sur autre chose.', app: 'L’écran d’intention du Bloc focus : « Pendant ce bloc, je vais : … », pré-rempli avec le titre de la partie.' },
+  { t: 'Préparer son environnement', p: 'Mets le téléphone dans une autre pièce ou en mode silencieux, ferme les onglets inutiles et garde un seul onglet ouvert. Chaque notification coûte plusieurs minutes pour retrouver sa concentration. Une bouteille d’eau à portée de main évite de se lever.', app: 'La case « Téléphone en mode silencieux / notifications coupées » avant chaque bloc.' },
+  { t: 'Une pause vraiment hors écran', p: 'Pendant la pause, ne regarde pas ton téléphone : marche, bois un verre d’eau, regarde par la fenêtre. C’est le mode diffus : ton cerveau range ce que tu viens d’apprendre. Une pause passée sur un écran ne repose pas.', app: 'Le message de pause après chaque bloc, avec un compte à rebours de 5 ou 15 minutes.' },
+  { t: 'Ne pas étudier fatigué', p: 'Après 22 h, ou quand tu es épuisé, ce que tu lis ne se grave presque pas. Un bloc frais le matin vaut mieux que trois blocs épuisés le soir. Se coucher à l’heure aide la mémoire plus que 30 minutes de plus.', app: 'Le plan est glissant : tu ne perds rien en reportant à demain, ta prochaine étape t’attend.' },
+  { t: 'Se concentrer sur le processus, pas sur le produit', p: 'Se dire « je dois finir le module » écrase. Se dire « je fais 2 blocs aujourd’hui » est atteignable. Compte ce que tu contrôles : les blocs faits, pas le chemin qui reste.', app: 'Le compteur « Blocs focus : 2 · 40 min » sur l’écran Aujourd’hui.' },
+  { t: 'Garder une trace visible', p: 'Voir une chaîne de jours où tu as fait au moins un bloc motive plus qu’une grande to-do list. Ne casse pas la chaîne : un petit bloc suffit les jours difficiles.', app: 'Le compteur de jours actifs d’affilée et la grille d’activité dans Statistiques.' },
+  { t: 'Une micro-révision le matin', p: 'Dès le réveil ou dans les transports, passe 5 cartes de révision. C’est court, ça réveille la mémoire de la veille et ça lance la journée sur une petite victoire.', app: 'L’écran Révisions : une session de 5 cartes suffit, tu peux t’arrêter quand tu veux.' }
+];
 VIEWS.method = function (m) {
   m.append(head('Apprendre à apprendre', 'Ce n’est pas du temps passé qui fait réussir, c’est la façon d’étudier.'));
-  METHOD.forEach((x, i) => m.append(h('details', { class: 'card', style: 'margin-bottom:8px', open: i < 1 }, h('summary', null, x.t), h('p', null, x.p), h('p', { class: 'small' }, h('b', null, 'Dans cette app : '), x.app))));
+  const one = (x, o) => h('details', { class: 'card', style: 'margin-bottom:8px', open: o }, h('summary', null, x.t), h('p', null, x.p), h('p', { class: 'small' }, h('b', null, 'Dans l’app : '), x.app));
+  m.append(h('h2', null, 'Tenir sa concentration (timeboxing)'), h('p', { class: 'mut' }, 'Des méthodes simples pour travailler par petits blocs, même quand on est fatigué.'));
+  TIMEBOX.forEach((x, i) => m.append(one(x, i < 1)));
+  m.append(h('h2', null, 'Les principes d’apprentissage'));
+  METHOD.forEach(x => m.append(one(x, false)));
 };
 
 /* ================= préférences ================= */
@@ -158,10 +173,17 @@ function themeApply(v) { const r = document.documentElement; if (v === 'light' |
 VIEWS.prefs = function (m) {
   m.append(head('Préférences'));
   const sec = (t, ...k) => m.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('h2', { style: 'margin-top:0' }, t), ...k));
-  // dates
-  const d1 = h('input', { type: 'date', value: S.startDate }), d2 = h('input', { type: 'date', value: S.examDate }), g = h('input', { type: 'number', min: 10, max: 600, value: S.dailyGoalMin });
-  sec('Plan', h('label', { class: 'lbl' }, 'Début'), d1, h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Objectif (minutes par jour)'), g,
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d1.value) S.startDate = d1.value; if (d2.value) S.examDate = d2.value; S.dailyGoalMin = clamp(+g.value || 90, 10, 600); commit(); toast('Enregistré'); } }, 'Enregistrer')));
+  // rythme
+  const sel = (vals, cur, lab) => { const v = vals.indexOf(cur) >= 0 ? vals : vals.concat([cur]).sort((a, b) => a - b); return h('select', { 'aria-label': lab }, v.map(x => h('option', { value: x, selected: x === cur }, String(x)))); };
+  const d2 = h('input', { type: 'date', value: S.examDate, 'aria-label': 'Date de l’examen' }), gSel = sel([20, 30, 45, 60], S.dailyGoalMin, 'Minutes par jour'), wSel = sel([3, 4, 5, 6, 7], S.daysPerWeek, 'Jours d’étude par semaine'), fSel = sel([15, 20, 25], focusMin(), 'Durée d’un bloc focus');
+  const rmsg = h('div', { class: 'msg', hidden: true, role: 'status' });
+  const saveRhythm = () => { if (d2.value) S.examDate = d2.value; S.dailyGoalMin = +gSel.value; S.daysPerWeek = +wSel.value; S.focusMin = +fSel.value; commit(); };
+  const rcard = h('div', { class: 'card', id: 'rythme', style: 'margin-bottom:12px' }, h('h2', { style: 'margin-top:0' }, 'Mon rythme'),
+    h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes par jour'), gSel, h('label', { class: 'lbl' }, 'Jours d’étude par semaine'), wSel, h('label', { class: 'lbl' }, 'Durée d’un bloc focus (minutes)'), fSel,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { saveRhythm(); toast('Enregistré'); } }, 'Enregistrer'),
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { saveRhythm(); rmsg.hidden = false; rmsg.textContent = projMessage(projection()); } }, 'Recalculer')), rmsg);
+  m.append(rcard);
+  if (PREFS_FOCUS === 'rythme') { PREFS_FOCUS = null; setTimeout(() => { try { rcard.scrollIntoView({ block: 'start' }); } catch (e) { } }, 0); }
   // theme
   const cur = lsGet(LS_THEME) || 'system';
   const tb = h('div', { class: 'tabs' }, [['system', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']].map(t => h('button', { type: 'button', class: cur === t[0] ? 'on' : '', onclick: e => { lsSet(LS_THEME, t[0]); themeApply(t[0]); tb.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, t[1])));
@@ -188,11 +210,40 @@ VIEWS.prefs = function (m) {
         h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_GH); } catch (e) { } provider = 'local'; clearInterval(pollTimer); setSync('local'); say('Synchronisation GitHub désactivée.'); } }, 'Désactiver'))),
     provider !== 'local' ? h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sec', type: 'button', onclick: async () => { await syncNow(); say($('#pill').textContent); } }, 'Synchroniser maintenant')) : null, res);
   // tutor
-  const key = h('input', { type: 'password', value: lsGet(LS_API) || '', autocomplete: 'off', 'aria-label': 'Clé API Anthropic', placeholder: 'sk-ant-…' }), mdl = h('select', { 'aria-label': 'Modèle' }, [['claude-haiku-5-5', 'claude-haiku-5-5 (économique)'], ['claude-sonnet-5-5', 'claude-sonnet-5-5']].map(o => h('option', { value: o[0], selected: (lsGet(LS_MODEL) || 'claude-haiku-5-5') === o[0] }, o[1])));
-  sec('Tuteur IA', h('p', { class: 'small' }, SAMPLE ? 'Le tuteur utilise ton compte Claude (aucune clé nécessaire).' : 'Hors de claude.ai, le tuteur appelle directement l’API Anthropic avec ta clé.'),
-    h('div', { class: 'msg' }, 'Attention : la clé reste sur cet appareil (localStorage) et est envoyée directement à l’API depuis ton navigateur. Utilise une clé dédiée avec une limite de dépense, et ne l’active pas sur un appareil partagé.'),
-    h('label', { class: 'lbl' }, 'Clé API Anthropic'), key, h('label', { class: 'lbl' }, 'Modèle'), mdl,
-    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(LS_API, key.value.trim()); lsSet(LS_MODEL, mdl.value); toast('Enregistré'); } }, 'Enregistrer'), h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_API); } catch (e) { } key.value = ''; toast('Clé supprimée'); } }, 'Supprimer la clé')));
+  const tc = tutorCfg(), tmsg = h('div', { class: 'msg', hidden: true, role: 'status' }), tsay = t => { tmsg.hidden = false; tmsg.textContent = t; };
+  const provSel = h('select', { 'aria-label': 'Fournisseur' }, [['anthropic', 'Anthropic']].concat(TUTOR_PRESETS.map(p => [p[0], p[1]])).map(o => h('option', { value: o[0], selected: tc.provider === o[0] }, o[1])));
+  const tkey = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Clé API' }), tbase = h('input', { type: 'text', autocapitalize: 'off', 'aria-label': 'URL de base', placeholder: 'http://localhost:11434/v1', value: tc.base || '' });
+  const tmodel = h('input', { type: 'text', autocapitalize: 'off', 'aria-label': 'Modèle', list: 'tutor-models', value: tc.model || '' }), dl = h('datalist', { id: 'tutor-models' });
+  const baseRow = h('div'), anthModels = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+  const curProv = () => provSel.value, curCfg = () => ({ provider: curProv(), base: tbase.value.trim(), model: tmodel.value.trim() });
+  const syncProv = () => {
+    const p = curProv(); tkey.value = tutorKey(p); tkey.placeholder = p === 'anthropic' ? 'sk-ant-…' : 'Clé API'; baseRow.hidden = p !== 'custom';
+    dl.replaceChildren(...(p === 'anthropic' ? anthModels : []).map(x => h('option', { value: x })));
+    const pr = TUTOR_PRESETS.find(x => x[0] === p); baseInfo.textContent = p === 'anthropic' ? 'API : api.anthropic.com' : p === 'custom' || !pr ? '' : 'URL de base : ' + pr[2];
+    if (p === 'anthropic' && !tmodel.value) tmodel.value = 'claude-haiku-5-5';
+  };
+  const baseInfo = h('p', { class: 'small mut', style: 'margin:4px 0' });
+  baseRow.append(h('label', { class: 'lbl' }, 'URL de base (compatible OpenAI, ex. Ollama local)'), tbase);
+  provSel.addEventListener('change', () => { tmodel.value = provSel.value === 'anthropic' ? 'claude-haiku-5-5' : ''; syncProv(); });
+  const saveTutor = () => { const c = curCfg(); lsSet(LS_TUTOR, JSON.stringify(c)); if (tkey.value.trim()) lsSet(LS_KEY_PREFIX + c.provider, tkey.value.trim()); else try { localStorage.removeItem(LS_KEY_PREFIX + c.provider); } catch (e) { } if (c.provider === 'anthropic') { lsSet(LS_MODEL, c.model); if (tkey.value.trim()) lsSet(LS_API, tkey.value.trim()); } };
+  sec('Tuteur IA', h('p', { class: 'small' }, SAMPLE ? 'Sur claude.ai, le tuteur utilise ton compte Claude (aucune clé nécessaire). Le réglage ci-dessous sert hors de claude.ai.' : 'Hors de claude.ai, le tuteur appelle directement le fournisseur de ton choix avec ta clé.'),
+    h('div', { class: 'msg' }, 'La clé reste sur cet appareil (localStorage) et l’appel part directement de ton navigateur vers le fournisseur. Utilise une clé dédiée avec une limite de dépense, et ne l’active pas sur un appareil partagé. Certains fournisseurs ont une offre gratuite limitée (Google AI Studio, modèles gratuits d’OpenRouter) : vérifie leurs conditions actuelles.'),
+    h('label', { class: 'lbl' }, 'Fournisseur'), provSel, baseInfo, baseRow, h('label', { class: 'lbl' }, 'Clé API'), tkey, h('label', { class: 'lbl' }, 'Modèle (texte libre)'), tmodel, dl,
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { saveTutor(); toast('Enregistré'); } }, 'Enregistrer'),
+      h('button', { class: 'btn sec', type: 'button', onclick: async () => {
+        const c = curCfg(); if (c.provider === 'anthropic') { tsay('La liste des modèles est disponible pour les fournisseurs compatibles OpenAI.'); return; }
+        saveTutor(); tsay('Chargement…');
+        try { const ids = await tutorModels(c); dl.replaceChildren(...ids.map(x => h('option', { value: x }))); tsay(ids.length + ' modèle(s) trouvé(s) : choisis dans le champ Modèle.'); }
+        catch (e) { tsay('Impossible de lister les modèles : ' + tutorErrMsg(e)); }
+      } }, 'Lister les modèles'),
+      h('button', { class: 'btn sec', type: 'button', onclick: async () => {
+        saveTutor(); tsay('Test en cours…'); let last = '';
+        try { const t = await tutorAsk('Réponds juste OK', u => { last = u.text; }, undefined); tsay('Réponse : ' + (t || last || '(vide)')); }
+        catch (e) { tsay('Le test n’a pas abouti : ' + tutorErrMsg(e)); }
+      } }, 'Tester'),
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { try { localStorage.removeItem(LS_KEY_PREFIX + curProv()); if (curProv() === 'anthropic') localStorage.removeItem(LS_API); } catch (e) { } tkey.value = ''; toast('Clé supprimée'); } }, 'Supprimer la clé')), tmsg);
+  syncProv();
   // install
   const ib = h('button', { class: 'btn', id: 'install-btn', type: 'button', hidden: !deferredInstall, onclick: async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { } deferredInstall = null; ib.hidden = true; } }, 'Installer l’app');
   sec('Installation', h('p', { class: 'small' }, 'Installe l’app sur ton téléphone pour l’ouvrir comme une application, même hors ligne (quand elle est hébergée en HTTPS).'), ib, h('p', { class: 'small mut' }, 'Sur iPhone / iPad (Safari) : Partager → Sur l’écran d’accueil.'));
@@ -206,7 +257,7 @@ VIEWS.prefs = function (m) {
     } }, 'Restaurer')));
   // reset
   const rz = h('div');
-  const ask = () => rz.replaceChildren(h('p', { class: 'ko' }, 'Tout effacer (progression, cartes, examens) ? Action irréversible.'), h('div', { class: 'row' }, h('button', { class: 'btn bad', type: 'button', onclick: () => { const g2 = { startDate: S.startDate, examDate: S.examDate, dailyGoalMin: S.dailyGoalMin }; S = Object.assign(defState(), g2); S.resetAt = Date.now(); S.onboarded = true; commit(); route(); toast('Progression réinitialisée'); } }, 'Oui, tout effacer'), h('button', { class: 'btn sec', type: 'button', onclick: () => rz.replaceChildren(btn0) }, 'Annuler')));
+  const ask = () => rz.replaceChildren(h('p', { class: 'ko' }, 'Tout effacer (progression, cartes, examens) ? Action irréversible.'), h('div', { class: 'row' }, h('button', { class: 'btn bad', type: 'button', onclick: () => { const g2 = { startDate: S.startDate, examDate: S.examDate, dailyGoalMin: S.dailyGoalMin, daysPerWeek: S.daysPerWeek, focusMin: S.focusMin }; S = Object.assign(defState(), g2); S.resetAt = Date.now(); S.onboarded = true; commit(); route(); toast('Progression réinitialisée'); } }, 'Oui, tout effacer'), h('button', { class: 'btn sec', type: 'button', onclick: () => rz.replaceChildren(btn0) }, 'Annuler')));
   const btn0 = h('button', { class: 'btn sec', type: 'button', onclick: ask }, 'Réinitialiser la progression'); rz.append(btn0);
   sec('Réinitialisation', rz);
 };
@@ -217,17 +268,17 @@ function onboarding(m) {
   const draw = () => {
     box.replaceChildren();
     if (step === 0) {
-      const d1 = h('input', { type: 'date', value: S.startDate }), d2 = h('input', { type: 'date', value: S.examDate }), g = h('input', { type: 'number', min: 10, max: 600, value: S.dailyGoalMin });
-      box.append(h('h1', null, 'Bienvenue'), h('p', { class: 'mut' }, 'On prépare l’AZ-104 en 25 jours. Commençons par tes dates.'), h('label', { class: 'lbl' }, 'Début du plan'), d1, h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes de travail par jour'), g,
-        h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d1.value) S.startDate = d1.value; if (d2.value) S.examDate = d2.value; S.dailyGoalMin = clamp(+g.value || 90, 10, 600); commit(); step = 1; draw(); } }, 'Continuer')));
+      const d2 = h('input', { type: 'date', value: S.examDate }), g = h('select', { 'aria-label': 'Minutes par jour' }, [20, 30, 45, 60].map(x => h('option', { value: x, selected: x === (S.dailyGoalMin > 60 ? 60 : S.dailyGoalMin) }, String(x))));
+      box.append(h('h1', null, 'Bienvenue'), h('p', { class: 'mut' }, 'On prépare l’AZ-104 étape par étape. Le programme avance à ton rythme, sans pression de calendrier.'), h('label', { class: 'lbl' }, 'Date de l’examen'), d2, h('label', { class: 'lbl' }, 'Minutes de travail par jour'), g,
+        h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (d2.value) S.examDate = d2.value; S.dailyGoalMin = +g.value || 45; commit(); step = 1; draw(); } }, 'Continuer')));
     } else if (step === 1) {
       box.append(h('h1', null, 'Comment cette app te fait apprendre'), h('ol', null,
         h('li', null, h('b', null, 'Rappel actif : '), 'tu te testes avant de relire.'), h('li', null, h('b', null, 'Répétition espacée : '), 'les cartes reviennent juste avant l’oubli.'),
-        h('li', null, h('b', null, 'Interleaving : '), 'les sujets sont mélangés pour mieux retenir.'), h('li', null, h('b', null, 'Chunks courts : '), 'une idée maîtresse par leçon de 20 à 30 minutes.'),
+        h('li', null, h('b', null, 'Interleaving : '), 'les sujets sont mélangés pour mieux retenir.'), h('li', null, h('b', null, 'Chunks courts : '), 'chaque leçon est découpée en parties de 10 à 15 minutes.'),
         h('li', null, h('b', null, 'Pratique : '), 'chaque leçon a un lab et des questions style examen.')),
         h('div', { class: 'row' }, h('button', { class: 'btn sec', type: 'button', onclick: () => { step = 0; draw(); } }, 'Retour'), h('button', { class: 'btn', type: 'button', onclick: () => { step = 2; draw(); } }, 'Continuer')));
     } else {
-      box.append(h('h1', null, 'C’est parti'), h('p', null, 'Ton plan t’attend. Chaque jour : les leçons, les révisions dues, et le défi du jour.'), h('p', { class: 'small mut' }, 'Tu pourras changer tout cela dans Préférences, et activer la synchronisation entre appareils.'),
+      box.append(h('h1', null, 'C’est parti'), h('p', null, 'Ton plan t’attend. Chaque jour : ta prochaine étape, les révisions dues, et le défi du jour.'), h('p', { class: 'small mut' }, 'Tu pourras changer tout cela dans Préférences, et activer la synchronisation entre appareils.'),
         h('button', { class: 'btn', type: 'button', onclick: () => { S.onboarded = true; commit(); go('#today'); route(); } }, 'Démarrer'));
     }
   };
@@ -246,7 +297,7 @@ function setupPwa() {
 }
 (async function boot() {
   themeApply(lsGet(LS_THEME) || 'system');
-  buildNav(); setSync('local');
+  buildNav(); setSync('local'); focusRender();
   onRemoteApplied = () => {
     const r = (location.hash || '#today').slice(1), a = document.activeElement;
     if (['today', 'plan', 'stats', 'library', 'review'].indexOf(r) < 0 || r === 'review') return;

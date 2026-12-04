@@ -84,30 +84,46 @@ VIEWS.quiz = function (m) {
 
 /* ================= mock exam ================= */
 let EXAM = null, EXAM_RES = null, examTimer = null;
-function buildExam(n) {
+function buildExam(n, rng) {
+  rng = rng || Math.random;
   const w = domWeights(), tw = EXAM_DOMS.reduce((a, d) => a + w[d], 0), pools = {};
-  EXAM_DOMS.forEach(d => pools[d] = shuffle(allQuestionsOf(C.order.filter(id => lessonDomain(id) === d))));
+  EXAM_DOMS.forEach(d => pools[d] = shuffle(allQuestionsOf(C.order.filter(id => lessonDomain(id) === d)), rng));
   const out = [], cnt = {};
   EXAM_DOMS.forEach(d => cnt[d] = Math.min(pools[d].length, Math.round(n * w[d] / tw)));
   EXAM_DOMS.forEach(d => out.push(...pools[d].slice(0, cnt[d])));
   if (out.length < n) {
-    const have = new Set(out.map(q => q.id)), rest = shuffle(EXAM_DOMS.flatMap(d => pools[d]).filter(q => !have.has(q.id)));
+    const have = new Set(out.map(q => q.id)), rest = shuffle(EXAM_DOMS.flatMap(d => pools[d]).filter(q => !have.has(q.id)), rng);
     out.push(...rest.slice(0, n - out.length));
   }
-  return shuffle(out).slice(0, n);
+  return shuffle(out, rng).slice(0, n);
 }
+/* tirage complet (questions + ordre des choix), déterministe si un code de série est fourni */
+function makeExam(n, code) {
+  const rng = rngFor(code), qs = buildExam(n, rng);
+  return { qs: qs, pqs: qs.map(q => prepQ(q, rng)), code: normCode(code) };
+}
+const letter = i => String.fromCharCode(65 + i), CONF_LBL = { sure: 'sûr', unsure: 'hésitant', guess: 'hasard' };
+function answerCompact(pq, a) {
+  if (a == null) return '-';
+  const t = pq.q.type;
+  if (t === 'single') return letter(pq.perm.indexOf(a));
+  if (t === 'multi') return a.map(oi => pq.perm.indexOf(oi)).sort((x, y) => x - y).map(letter).join(',');
+  if (t === 'yesno') return a.map(v => v === true ? 'O' : v === false ? 'N' : '-').join(',');
+  return a.map(oi => oi + 1).join('>');
+}
+function compactText(code, rows) { return (code || 'sans code') + ' · ' + rows.map((r, i) => 'Q' + (i + 1) + ':' + answerCompact(r.pq, r.a) + (r.conf ? '(' + CONF_LBL[r.conf] + ')' : '')).join(' '); }
 function finishExam() {
   const ex = EXAM; if (!ex) return; clearInterval(examTimer); EXAM = null;
   const dur = Math.round((Date.now() - ex.start) / 1000), by = {}, cnt = {}; let sum = 0;
   const rows = ex.qs.map((pq, i) => {
     const a = ex.ans[i], g = gradeQ(pq.q, a); sum += g.score; const d = pq.q._domain;
     by[d] = (by[d] || 0) + g.score; cnt[d] = (cnt[d] || 0) + 1;
-    recordAnswer(pq.q, g.ok, null, 'exam'); return { pq: pq, a: a, g: g };
+    recordAnswer(pq.q, g.ok, ex.conf[i] || null, 'exam'); return { pq: pq, a: a, g: g, conf: ex.conf[i] || null };
   });
   Object.keys(by).forEach(d => by[d] = +(by[d] / cnt[d]).toFixed(3));
   const n = ex.qs.length, score = n ? Math.round(sum / n * 1000) : 0;
   S.exams.push({ at: Date.now(), n: n, score1000: score, byDomain: by, durationS: dur }); addActivity({ min: Math.round(dur / 60) });
-  commit(); EXAM_RES = { score: score, by: by, dur: dur, rows: rows, n: n };
+  commit(); EXAM_RES = { score: score, by: by, dur: dur, rows: rows, n: n, code: ex.code || '' };
 }
 VIEWS.exam = function (m) {
   m.append(head('Examen blanc'));
@@ -120,9 +136,11 @@ VIEWS.exam = function (m) {
 function examHome(root) {
   const total = allQuestionsOf(C.order).length;
   root.append(h('p', { class: 'mut' }, 'Conditions réelles : pas de correction avant la fin, navigation libre, marquage pour revue. Seuil de réussite : 700 / 1000. Questions tirées selon le poids des domaines (' + total + ' disponibles).'));
+  const codeInp = h('input', { type: 'text', 'aria-label': 'Code de série', placeholder: 'ex. SAM05', maxlength: 24, autocapitalize: 'characters', autocomplete: 'off' });
+  root.append(h('div', { class: 'card', style: 'margin-bottom:12px' }, h('label', { class: 'lbl', style: 'margin-top:0' }, 'Code de série (pour passer le même examen qu’un partenaire)'), codeInp, h('p', { class: 'small mut', style: 'margin:6px 0 0' }, 'Facultatif. Deux personnes avec le même code et le même format (50 ou 20 questions) obtiennent les mêmes questions dans le même ordre. Laisse vide pour un tirage au hasard.')));
   const mk = (t, n, min) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, t), h('p', null, n + ' questions · ' + min + ' minutes'), h('button', { class: 'btn', type: 'button', disabled: !total, onclick: () => {
-    const qs = buildExam(n); if (!qs.length) return;
-    EXAM = { qs: qs.map(prepQ), ans: qs.map(() => null), marks: new Set(), idx: 0, start: Date.now(), end: Date.now() + min * 60000, ctl: null }; EXAM_RES = null; route();
+    const ex0 = makeExam(n, codeInp.value), qs = ex0.qs; if (!qs.length) return;
+    EXAM = { qs: ex0.pqs, code: ex0.code, conf: [], ans: qs.map(() => null), marks: new Set(), idx: 0, start: Date.now(), end: Date.now() + min * 60000, ctl: null }; EXAM_RES = null; route();
   } }, 'Démarrer'));
   root.append(h('div', { class: 'grid' }, mk('Examen complet', 50, 100), mk('Examen court', 20, 40)));
   if (S.exams.length) {
@@ -142,7 +160,8 @@ function examRun(root) {
     const pq = ex.qs[ex.idx]; ex.ctl = renderQ(pq, ex.ans[ex.idx]);
     ex.ctl.el.addEventListener('change', () => { ex.ans[ex.idx] = ex.ctl.get(); const b = pal.children[ex.idx]; if (b) b.classList.toggle('a', ex.ans[ex.idx] != null); });
     const mk = ex.marks.has(ex.idx);
-    area.append(h('div', { class: 'row' }, h('b', null, 'Question ' + (ex.idx + 1) + ' / ' + n), h('span', { class: 'sp' }), h('button', { class: 'btn sec sm', type: 'button', onclick: () => { if (mk) ex.marks.delete(ex.idx); else ex.marks.add(ex.idx); save(); draw(); } }, ico('flag', true), mk ? 'Marquée' : 'Marquer')), ex.ctl.el,
+    const cr = h('div', { class: 'conf', role: 'group', 'aria-label': 'Niveau de confiance (facultatif)' }, CONFS.map(c => h('button', { type: 'button', class: ex.conf[ex.idx] === c[0] ? 'on' : '', onclick: e => { ex.conf[ex.idx] = ex.conf[ex.idx] === c[0] ? null : c[0]; cr.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (ex.conf[ex.idx]) e.currentTarget.classList.add('on'); } }, c[1])));
+    area.append(h('div', { class: 'row' }, h('b', null, 'Question ' + (ex.idx + 1) + ' / ' + n), h('span', { class: 'sp' }), h('button', { class: 'btn sec sm', type: 'button', onclick: () => { if (mk) ex.marks.delete(ex.idx); else ex.marks.add(ex.idx); save(); draw(); } }, ico('flag', true), mk ? 'Marquée' : 'Marquer')), ex.ctl.el, cr,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sec', type: 'button', disabled: ex.idx === 0, onclick: () => { save(); ex.idx--; draw(); } }, 'Précédente'), h('span', { class: 'sp' }), h('button', { class: 'btn sec', type: 'button', disabled: ex.idx === n - 1, onclick: () => { save(); ex.idx++; draw(); } }, 'Suivante')));
   };
   const fin = h('div', { class: 'card', style: 'margin-top:14px' });
@@ -160,10 +179,11 @@ function examResult(root) {
   root.append(h('div', { class: 'card', style: 'border-left:4px solid var(--' + (pass ? 'good' : 'bad') + ')' }, h('div', { class: 'big ' + (pass ? 'ok' : 'ko') }, r.score + ' / 1000'), h('p', { style: 'margin-bottom:0' }, (pass ? 'Réussi' : 'Sous le seuil de 700') + ' · ' + r.n + ' questions · ' + fmtDur(r.dur))));
   root.append(h('h2', null, 'Par domaine'));
   Object.keys(r.by).forEach(d => root.append(h('div', { class: 'dm-' + d, style: 'margin-bottom:8px' }, h('div', { class: 'row small' }, h('span', null, DOMS[d] || d), h('span', { class: 'sp' }), h('b', null, Math.round(r.by[d] * 100) + ' %')), h('div', { class: 'bar' }, h('i', { style: 'width:' + r.by[d] * 100 + '%' })))));
-  root.append(h('h2', null, 'Revue des réponses'));
+  const cpOut = h('div');
+  root.append(h('h2', null, 'Revue des réponses'), h('div', { class: 'row', style: 'margin-bottom:8px' }, r.code ? h('span', { class: 'small mut' }, 'Code de série : ' + r.code) : null, h('button', { class: 'btn sec sm', type: 'button', onclick: async () => { const ok = await copyText(compactText(r.code, r.rows), cpOut); toast(ok ? 'Réponses copiées' : 'Sélectionne puis copie le texte ci-dessous'); } }, ico('copy', true), 'Copier mes réponses')), cpOut);
   r.rows.forEach((x, i) => {
     const ctl = renderQ(x.pq, x.a); ctl.reveal();
-    root.append(h('details', { open: !x.g.ok }, h('summary', null, h('span', { class: x.g.ok ? 'ok' : 'ko' }, (i + 1) + '. ' + (x.g.ok ? 'Correct' : x.a == null ? 'Sans réponse' : 'Incorrect')), h('span', { class: 'mut small', style: 'margin-left:8px' }, DOM_SHORT[x.pq.q._domain] || '')), h('div', { class: 'card' }, ctl.el, x.pq.q.explain ? h('div', { class: 'explain prose', html: '<strong>Explication.</strong> ' + x.pq.q.explain }) : null, h('a', { class: 'small', href: '#l-' + x.pq.q._lid }, 'Revoir la leçon'))));
+    root.append(h('details', { open: !x.g.ok }, h('summary', null, h('span', { class: x.g.ok ? 'ok' : 'ko' }, (i + 1) + '. ' + (x.g.ok ? 'Correct' : x.a == null ? 'Sans réponse' : 'Incorrect')), h('span', { class: 'mut small', style: 'margin-left:8px' }, (DOM_SHORT[x.pq.q._domain] || '') + ' · réponse : ' + answerCompact(x.pq, x.a) + ' · confiance : ' + (x.conf ? CONF_LBL[x.conf] : '—'))), h('div', { class: 'card' }, ctl.el, x.pq.q.explain ? h('div', { class: 'explain prose', html: '<strong>Explication.</strong> ' + x.pq.q.explain }) : null, h('a', { class: 'small', href: '#l-' + x.pq.q._lid }, 'Revoir la leçon'))));
   });
   root.append(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', type: 'button', onclick: () => { EXAM_RES = null; route(); } }, 'Nouvel examen'), h('a', { class: 'btn sec', href: '#stats' }, 'Statistiques')));
 }
