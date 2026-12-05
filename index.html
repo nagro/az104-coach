@@ -1133,12 +1133,27 @@ function openaiHeaders(c) {
   if (c.provider === 'openrouter') { hd['HTTP-Referer'] = location.origin; hd['X-Title'] = 'AZ-104 Coach'; }
   return hd;
 }
+// Limite de longueur : OpenAI (modèles récents) exige max_completion_tokens, la plupart des autres max_tokens.
+// On commence par le paramètre attendu du fournisseur et on bascule sur l'autre si l'API le refuse (erreur 400).
+const tokParam = { v: {} };
+function tokKeyFor(cfg) { return tokParam.v[cfg.provider + '|' + cfg.model] || (cfg.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens'); }
+function isTokParamErr(e) { return e && e.http === 400 && /max_(completion_)?tokens/.test(e.message || ''); }
+async function oaFetch(url, hd, signal, cfg, mk) {
+  let r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: mk(tokKeyFor(cfg)) });
+  if (r.ok) return r;
+  const e = await httpFail(r);
+  if (!isTokParamErr(e)) throw e;
+  const other = tokKeyFor(cfg) === 'max_tokens' ? 'max_completion_tokens' : 'max_tokens';
+  r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: mk(other) });
+  if (!r.ok) throw await httpFail(r);
+  tokParam.v[cfg.provider + '|' + cfg.model] = other; return r;
+}
 async function openaiChat(prompt, onText, signal, cfg) {
   const url = tutorBase(cfg) + '/chat/completions', hd = openaiHeaders(cfg);
-  const body = stream => JSON.stringify({ model: cfg.model, stream: stream, messages: [{ role: 'system', content: TUTOR_SYS }, { role: 'user', content: prompt }], max_tokens: 1024 });
+  // 4096 : les modèles « qui réfléchissent » consomment une partie du budget avant de répondre.
+  const body = stream => tk => { const o = { model: cfg.model, stream: stream, messages: [{ role: 'system', content: TUTOR_SYS }, { role: 'user', content: prompt }] }; o[tk] = 4096; return JSON.stringify(o); };
   try {
-    const r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: body(true) });
-    if (!r.ok) throw await httpFail(r);
+    const r = await oaFetch(url, hd, signal, cfg, body(true));
     if (!r.body || !r.body.getReader) throw new Error('pas de flux');
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', txt = '';
     for (;;) {
@@ -1150,8 +1165,7 @@ async function openaiChat(prompt, onText, signal, cfg) {
   } catch (e) {
     if (e && e.name === 'AbortError') throw e;
     if (e && (e.http === 401 || e.http === 403 || e.http === 429)) throw e;
-    const r = await fetch(url, { method: 'POST', signal: signal, headers: hd, body: body(false) });
-    if (!r.ok) throw await httpFail(r);
+    const r = await oaFetch(url, hd, signal, cfg, body(false));
     const j = await r.json(), t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
     onText({ text: t }); return t;
   }
